@@ -1,5 +1,6 @@
 import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import {
+  RefreshCw,
   ArrowRight,
   BookOpen,
   CalendarDays,
@@ -44,6 +45,7 @@ type Props = {
   onSave: (item: Media) => Promise<Media>;
   onImport: () => void;
   onExport: () => void;
+  onSync: () => void;
   onStart: () => void;
   onSample: () => void;
   onRetry: () => void;
@@ -142,6 +144,10 @@ export default function Home(props: Props) {
             <button className="ov-secondary" disabled={locked} onClick={props.onExport}>
               <Download size={15} />
               Export
+            </button>
+            <button className="ov-secondary" disabled={locked} onClick={props.onSync}>
+              <RefreshCw size={15} />
+              Sync
             </button>
             <button className="bs-add" disabled={locked} onClick={() => props.onEdit()}>
               <Plus size={16} />

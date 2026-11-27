@@ -120,6 +120,27 @@ ISBN13, My Rating, Date Read, Date Added, Bookshelves, Exclusive Shelf`, plus
   5,000-line limit, counting multi-line reviews. Criticker skips ratings it already
   has, so changes to existing ratings must be made there.
 
+## Syncing with Goodreads and Criticker
+
+Neither service lets other apps change your ratings (Goodreads stopped issuing API
+keys in 2020; Criticker has no public API), so **Sync** (on Home and All titles)
+works through their files, in two steps per service:
+
+1. **Bring in their changes.** Upload the service's export. Each title remembers
+   what the service held at the last sync, so the app can tell which side changed:
+   changed only there → take theirs; changed only here → keep yours; changed on
+   both → Criticker's rating dates pick the newer, otherwise yours is kept until you
+   choose. You review every difference before anything is saved, and titles only on
+   the service can be added.
+2. **Send your changes.** Only ratings that changed since the last sync go in the
+   file. Import it on the service, then mark it as sent. Goodreads can only import
+   books with an ISBN and Criticker skips titles it already has; those are listed
+   with links to update by hand.
+
+Titles imported from Goodreads or Criticker before syncing existed start from the
+rating they were imported with. Changing a rating in the app records the date, so
+later syncs can compare. Rules are in [`lib/sync.ts`](lib/sync.ts).
+
 ## Development
 
 Requires Node.js 22.18 or newer.

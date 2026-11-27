@@ -18,6 +18,10 @@ export const episodeTrackerSchema = z
         message: "Episode marks must be unique and within the season.",
       });
   });
+const syncPointSchema = z.object({
+  value: z.number().min(0).max(100).nullable(),
+  at: z.string().max(10),
+});
 export const mediaSchema = z
   .object({
     // Field order here is the order fields are written to the library file.
@@ -65,6 +69,16 @@ export const mediaSchema = z
     releaseCheckedAt: z.string().max(10).optional(),
     releaseNote: z.string().max(2000).optional(),
     episodeTracker: episodeTrackerSchema.optional(),
+    /**
+     * What each service held for this title when you last synced: Goodreads in
+     * stars (0.25 steps), Criticker 0–100; null means unrated there.
+     */
+    sync: z
+      .object({
+        goodreads: syncPointSchema.optional(),
+        criticker: syncPointSchema.optional(),
+      })
+      .optional(),
   })
   .superRefine((item, ctx) => {
     if (item.episodeTracker && item.kind !== "tv")

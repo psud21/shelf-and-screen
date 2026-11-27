@@ -121,3 +121,23 @@
     font-size: var(--text-3xl);
   }
 }
+.export-sync {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--gold-line);
+  border-radius: var(--radius-md);
+  background: var(--gold-tint-1);
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  text-align: left;
+}
+.export-sync strong {
+  color: var(--gold-hi);
+  font-weight: var(--weight-semibold);
+}
+.export-sync:hover strong {
+  text-decoration: underline;
+}

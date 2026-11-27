@@ -3,6 +3,7 @@ import MediaThumbnail from "./media-thumbnail";
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  RefreshCw,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
@@ -38,6 +39,7 @@ type Props = {
   onEdit: (item?: Media) => void;
   onImport: () => void;
   onExport: () => void;
+  onSync: () => void;
   onStart: () => void;
   onSample: () => void;
   onRetry: () => void;
@@ -150,6 +152,14 @@ export default function Overview(props: Props) {
             >
               <Download size={15} />
               Export
+            </button>
+            <button
+              className="ov-secondary"
+              disabled={props.loading || !!props.error}
+              onClick={props.onSync}
+            >
+              <RefreshCw size={15} />
+              Sync
             </button>
             <button
               className="bs-add"

@@ -23,6 +23,7 @@ import MovieGallery from "./movie-gallery";
 import Overview from "./overview";
 import Queue from "./queue";
 import Home from "./home";
+import SyncDialog from "./sync-dialog";
 import TVGallery from "./tv-gallery";
 import "./collection.css";
 
@@ -68,6 +69,7 @@ export default function Hub() {
   const [importOpen, setImportOpen] = useState(false),
     [exportOpen, setExportOpen] = useState(false),
     [storageOpen, setStorageOpen] = useState(false),
+    [syncOpen, setSyncOpen] = useState(false),
     [toast, setToast] = useState("");
   const items = demo ? samples : real;
   const connected = !!connection;
@@ -176,10 +178,13 @@ export default function Hub() {
   async function saveFromEditor(draft: Media) {
     const before = items.find((item) => item.id === draft.id);
     // Finishing a title stamps today's date unless one was entered.
-    const item =
+    let item =
       draft.status === "finished" && before?.status !== "finished"
         ? { ...draft, completedAt: draft.completedAt || localToday() }
         : draft;
+    // A changed rating is dated, so a later sync can tell which side changed last.
+    if (item.score !== null && item.score !== (before?.score ?? null))
+      item = { ...item, ratedAt: localToday() };
     setBusy(true);
     setFormError("");
     try {
@@ -210,6 +215,16 @@ export default function Hub() {
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Save a change across the whole library in one step (used by Sync). */
+  async function updateLibrary(change: (list: Media[]) => Media[], summary: string) {
+    if (demo) {
+      setSamples((previous) => change(previous));
+      return;
+    }
+    if (!store || loadError) throw new Error("Reload your library before syncing.");
+    setReal(await store.update(change, summary));
   }
 
   async function importTitles(incoming: Media[]) {
@@ -274,6 +289,7 @@ export default function Hub() {
     connected,
     onNavigate: navigateSection,
     onExport: () => setExportOpen(true),
+    onSync: () => setSyncOpen(true),
     onStart: startLibrary,
     onRetry: load,
   };
@@ -373,8 +389,21 @@ export default function Hub() {
                 setExportOpen(false);
                 openEditor(item, true);
               }}
+              onSync={() => {
+                setExportOpen(false);
+                setSyncOpen(true);
+              }}
             />
           </Modal>
+        )}
+        {syncOpen && (
+          <SyncDialog
+            items={items}
+            demo={demo}
+            onClose={() => setSyncOpen(false)}
+            onUpdate={updateLibrary}
+            onNotice={setToast}
+          />
         )}
         {storageOpen && (
           <ConnectionDialog

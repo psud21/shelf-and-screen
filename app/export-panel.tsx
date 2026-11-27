@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowUpRight, Download } from "lucide-react";
+import { ArrowUpRight, Download, RefreshCw } from "lucide-react";
 import { exportCSV, type Media } from "../lib/media";
 import { critickerExport, goodreadsExport, type ExportIssue } from "../lib/service-exports";
 import { localToday } from "../lib/calendar-date.mjs";
@@ -10,9 +10,10 @@ type Props = {
   demo: boolean;
   onEdit: (item: Media) => void;
   onDownloaded: (message: string) => void;
+  onSync: () => void;
 };
 
-export default function ExportPanel({ items, demo, onEdit, onDownloaded }: Props) {
+export default function ExportPanel({ items, demo, onEdit, onDownloaded, onSync }: Props) {
   const [tab, setTab] = useState("goodreads");
   const [bookNotes, setBookNotes] = useState(false),
     [screenNotes, setScreenNotes] = useState(false);
@@ -67,6 +68,10 @@ export default function ExportPanel({ items, demo, onEdit, onDownloaded }: Props
         Download a file, then upload it on the service’s import page. Your library here stays
         unchanged.
       </p>
+      <button type="button" className="export-sync" onClick={onSync}>
+        <RefreshCw size={14} />
+        Keeping Goodreads and Criticker up to date? <strong>Sync only what changed</strong>
+      </button>
       {demo && <p className="import-warning">You’re exporting the sample library.</p>}
       <div className="source-tabs" aria-label="Export destination">
         {[
