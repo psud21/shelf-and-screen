@@ -38,6 +38,7 @@ try {
     "overview",
     "queue",
     "diary",
+    "statistics",
   ]) {
     const html = await render(name);
     assert.match(html, /href="#diary"/, name);
@@ -47,6 +48,20 @@ try {
       assert.match(html, /Find a book, movie or show/);
       assert.match(html, /From your queue/);
     }
+    assert.match(html, /href="#stats"/);
+    if (name === "statistics") {
+      for (const label of [
+        "Favorite directors",
+        "Your ratings",
+        "Reading pace",
+        "Cinema by decade",
+        "Taste over time",
+        "Series progress",
+        "Who knows your taste?",
+      ])
+        assert.ok(html.includes(label));
+    }
+    if (name === "bookshelf") assert.match(html, /Shelf finish/);
     if (name === "diary") assert.match(html, /Monthly finishes/);
   }
   assert.match(await render("quick-log"), /Search your library/);
@@ -58,9 +73,11 @@ try {
   assert.match(watch, /Start watching/);
   assert.match(watch, /Date watched/);
   assert.match(watch, /Adjust rating/);
+  assert.match(watch, /Help me decide/);
   assert.doesNotMatch(watch, /Save for later/);
   const repeat = await render("quick-log", { initial: items[7], mode: "repeat" });
   assert.match(repeat, /Save rewatch/);
+  assert.match(repeat, /rating-current/);
   assert.match(repeat, /original finish date/);
   const empty = await render("diary", { items: [] });
   assert.match(empty, /No dated entries/);

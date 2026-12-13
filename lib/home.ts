@@ -38,7 +38,7 @@ export function inProgress(items: Media[]): InProgress[] {
 
 /** The front of the queue: priorities first, then the newest additions. */
 export function upNext(items: Media[], limit = 12): Media[] {
-  return queueItems(items, { sort: "priority" }).slice(0, limit);
+  return queueItems(items, { sort: "custom" }).slice(0, limit);
 }
 
 /** Finished titles with a date, newest first. */

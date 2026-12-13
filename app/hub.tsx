@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2 } from "lucide-react";
+import ReleaseNotice from "./release-notice";
+import { CheckCircle2, Sparkles } from "lucide-react";
 import { blankMedia, type Media } from "../lib/media";
 import { importItems } from "../lib/library";
 import { saveEdit, undoEdit, checkedRemove, EditConflict, type LogMode } from "../lib/activity";
 import QuickLog from "./quick-log";
 import Diary from "./diary";
+import Statistics from "./statistics";
 import { sections } from "./media-navigation";
 import {
   createStore,
@@ -20,7 +22,7 @@ import { demoItems } from "../lib/demo";
 import Bookshelf from "./bookshelf";
 import ConnectionDialog from "./connection-dialog";
 import ExportPanel from "./export-panel";
-import { HubContext } from "./hub-context";
+import { HubContext, type SaveState } from "./hub-context";
 import ImportDialog from "./import-dialog";
 import MediaEditor from "./media-editor";
 import Modal from "./modal";
@@ -64,6 +66,12 @@ export default function Hub() {
     [storageOpen, setStorageOpen] = useState(false),
     [syncOpen, setSyncOpen] = useState(false),
     [toast, setToast] = useState("");
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const saveRun = useRef(0);
+  useEffect(() => {
+    saveRun.current++;
+    setSaveState("idle");
+  }, [store, demo]);
   const items = demo ? samples : real;
   const connected = !!connection;
   const loadRun = useRef(0);
@@ -157,6 +165,19 @@ export default function Hub() {
     });
   }
 
+  async function trackedUpdate(...args: Parameters<LibraryStore["update"]>) {
+    if (!store) throw new Error("Connect a library before saving.");
+    const run = ++saveRun.current;
+    setSaveState("saving");
+    try {
+      const list = await store.update(...args);
+      if (run === saveRun.current) setSaveState("saved");
+      return list;
+    } catch (e) {
+      if (run === saveRun.current) setSaveState("error");
+      throw e;
+    }
+  }
   /** Save one title to wherever the open library is kept, and return the stored copy. */
   async function persistItem(item: Media, repeatDate?: string, quickSave = false): Promise<Media> {
     const before = items.find((i) => i.id === item.id);
@@ -173,7 +194,7 @@ export default function Hub() {
       try {
         const saved = demo
           ? change(samples)
-          : await store!.update(change, "Save “" + item.title + "”");
+          : await trackedUpdate(change, "Save “" + item.title + "”");
         if (demo) setSamples(saved);
         else setReal(saved);
         const stored = saved.find((entry) => entry.id === item.id)!;
@@ -229,7 +250,7 @@ export default function Hub() {
       else {
         if (!store || loadError) throw new Error("Reload your library before making changes.");
         setReal(
-          await store.update(
+          await trackedUpdate(
             (list) => checkedRemove(list, items.find((i) => i.id === id) ?? editing.item),
             `Remove “${title}”`,
           ),
@@ -252,7 +273,7 @@ export default function Hub() {
       return;
     }
     if (!store || loadError) throw new Error("Reload your library before syncing.");
-    setReal(await store.update(change, summary));
+    setReal(await trackedUpdate(change, summary));
   }
 
   async function importTitles(incoming: Media[]) {
@@ -264,7 +285,7 @@ export default function Hub() {
     }
     if (!store || loadError) throw new Error("Reload your library before importing.");
     let added = 0;
-    const saved = await store.update(
+    const saved = await trackedUpdate(
       (list) => {
         const result = importItems(list, incoming);
         added = result.added;
@@ -340,6 +361,7 @@ export default function Hub() {
   }, [locked]);
   const hub = useMemo(
     () => ({
+      saveState: demo || loadError ? ("idle" as const) : saveState,
       storage: connection?.mode ?? ("none" as const),
       openStorage: () => setStorageOpen(true),
       locked,
@@ -347,7 +369,7 @@ export default function Hub() {
         if (!locked) setQuick({ item, mode });
       },
     }),
-    [connection, locked],
+    [connection, locked, demo, loadError, saveState],
   );
   const shared = {
     loading,
@@ -370,6 +392,7 @@ export default function Hub() {
             {...shared}
             items={items}
             onEdit={openEditor}
+            onPin={persistItem}
             onSave={async (item) => {
               const saved = await persistItem(item, undefined, true);
               setToast(demo ? "Updated in the sample library" : "Episode logged");
@@ -378,6 +401,8 @@ export default function Hub() {
             onImport={openImport}
             onSample={showSample}
           />
+        ) : kind === "stats" ? (
+          <Statistics {...shared} items={items} onEdit={openEditor} />
         ) : kind === "diary" ? (
           <Diary {...shared} items={items} onEdit={openEditor} />
         ) : kind === "queue" ? (
@@ -387,6 +412,7 @@ export default function Hub() {
             onEdit={(item) => openEditor(item, false, true)}
             onSave={persistItem}
             onNotice={setToast}
+            onUpdate={updateLibrary}
           />
         ) : kind === "book" ? (
           <Bookshelf
@@ -431,9 +457,18 @@ export default function Hub() {
               openEditor(item);
             }}
             onSave={async (item, repeatDate) => {
+              const finished =
+                item.status === "finished" &&
+                !items.some((i) => i.id === item.id && i.status === "finished");
               await persistItem(item, repeatDate, true);
               setQuick(null);
-              setToast(demo ? "Updated in the sample library" : "Saved to your library");
+              setToast(
+                finished
+                  ? (demo ? "Sample · " : "") + "Finished " + item.title
+                  : demo
+                    ? "Updated in the sample library"
+                    : "Saved to your library",
+              );
             }}
           />
         )}
@@ -522,9 +557,14 @@ export default function Hub() {
             </div>
           </Modal>
         )}
+        <ReleaseNotice busy={locked || saveState === "saving"} />
         {toast && (
           <div className="toast" role="status">
-            <CheckCircle2 size={17} />
+            {undo?.saved.status === "finished" && undo.prior?.status !== "finished" ? (
+              <Sparkles key={undo.saved.id} className="finish-glint" size={19} />
+            ) : (
+              <CheckCircle2 size={17} />
+            )}
             {toast}{" "}
             {undo && (
               <button className="undo-log" disabled={busy} onClick={undoLast}>

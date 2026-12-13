@@ -38,6 +38,25 @@ monthly or annual finishes. Older libraries can be opened without conversion.
 New entries can include `activityAt` and `diary`. Use the full JSON backup to
 preserve this history.
 
+## Exploring your collection
+
+- Choose **Pin favorites** on Home to keep titles within reach. Home uses artwork
+  from current and pinned titles when available.
+- When rating a title, try **Help me decide** to compare it with titles you
+  have already rated. You can change the suggested score before saving.
+- Open **Stats** (under **Library** on mobile) to explore activity, ratings,
+  and trends. Select a day or a chart bar to see the titles behind it.
+  Reading pace needs progress on at least two different dates.
+- Switch between spines, covers, and a list on the bookshelf. View and wood
+  finish are saved on this device. Sort the full shelf by series to see gaps
+  between numbered volumes. Dashed spines are placeholders only.
+- In Queue, clear filters and select **My order · rearrange**. Drag by the
+  handle or use the arrow buttons. Pins and custom order are stored as optional
+  `pinned` and `queueOrder` fields in the library.
+
+After this version loads, the site can offer a refresh when it detects a newer
+release. Finish saving your edits before refreshing.
+
 ## Where the library is kept
 
 Choose this from the storage button at the top right of the page.

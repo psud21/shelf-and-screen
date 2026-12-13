@@ -6,8 +6,6 @@ import {
   CalendarDays,
   Clapperboard,
   Download,
-  Search,
-  Settings2,
   Plus,
   Tv,
   Upload,
@@ -37,6 +35,7 @@ import { suggestions } from "../lib/insights";
 import { episodeSummary, toggleEpisode } from "../lib/episodes.mjs";
 import { ConnectButton, StorageLabel, useHub } from "./hub-context";
 import "./home.css";
+import Spotlight from "./spotlight";
 import { HomePlaceholder } from "./placeholders";
 
 type Props = {
@@ -48,6 +47,7 @@ type Props = {
   onNavigate: (section: string) => void;
   onEdit: (item?: Media) => void;
   onSave: (item: Media) => Promise<Media>;
+  onPin: (item: Media) => Promise<Media>;
   onImport: () => void;
   onExport: () => void;
   onSync: () => void;
@@ -67,16 +67,6 @@ const fullDate = (date: string) =>
     day: "numeric",
     year: "numeric",
   });
-function greeting(hour = new Date().getHours()) {
-  return hour < 5
-    ? "Good evening"
-    : hour < 12
-      ? "Good morning"
-      : hour < 18
-        ? "Good afternoon"
-        : "Good evening";
-}
-
 export default function Home(props: Props) {
   const { log, locked: hubLocked } = useHub();
   const [tools, setTools] = useState(false),
@@ -107,6 +97,7 @@ export default function Home(props: Props) {
   const ranked = useMemo(() => suggestions(props.items), [props.items]);
   const picks = ranked.slice(0, 3).map((_, index) => ranked[(offset + index) % ranked.length]);
   const upcoming = useMemo(() => upNext(props.items, 15), [props.items]);
+  const pinned = props.items.filter((item) => item.pinned);
   const next = upcoming.filter((item) => !picks.some((p) => p.item.id === item.id)).slice(0, 12);
   const recent = useMemo(() => recentlyFinished(props.items), [props.items]);
   const best = useMemo(() => favourites(props.items), [props.items]);
@@ -133,46 +124,17 @@ export default function Home(props: Props) {
   return (
     <div className="bookshelf-page home-page">
       <MediaNavigation current="home" onNavigate={props.onNavigate} />
-      <main className="home-main">
-        <header className="home-heading">
-          <div>
-            <span className="collection-eyebrow">
-              {new Date().toLocaleDateString("en-US", {
-                weekday: "long",
-                month: "long",
-                day: "numeric",
-              })}
-            </span>
-            <h1>
-              {greeting()}
-              <span className="home-dot">.</span>
-            </h1>
-            {!props.loading && props.items.length > 0 && (
-              <p>
-                {[
-                  current.length ? `${current.length} in progress` : "",
-                  queueCount ? `${queueCount} in your queue` : "",
-                  stats
-                    ? `${stats.books + stats.films + stats.shows + stats.seasons} finished in ${stats.year}`
-                    : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            )}
-          </div>
-          <div className="home-actions">
-            <button className="ov-secondary" onClick={() => setTools(true)}>
-              <Settings2 size={16} />
-              Library tools
-            </button>
-          </div>
-        </header>
-        <button type="button" className="log-launch" disabled={locked} onClick={() => log()}>
-          <Search size={20} />
-          <span>Find a book, movie or show</span>
-          <kbd>/</kbd>
-        </button>
+      <main className="home-main with-spotlight">
+        <Spotlight
+          items={props.items}
+          current={current}
+          pinned={pinned}
+          loading={props.loading}
+          disabled={locked}
+          onOpen={show}
+          onTools={() => setTools(true)}
+          onPin={props.onPin}
+        />
         {tools && (
           <Modal title="Library tools" onClose={() => setTools(false)}>
             <div className="editor-body">
@@ -366,6 +328,17 @@ export default function Home(props: Props) {
               )}
             </section>
 
+            {pinned.length > 0 && (
+              <Shelf
+                id="home-pins"
+                title="Pinned favorites"
+                items={pinned}
+                caption={(i) => typeNames[i.kind]}
+                score
+                groupOf={groupOf}
+                onOpen={show}
+              />
+            )}
             <PersonalPicks
               picks={picks}
               onRotate={ranked.length > 3 ? () => setOffset((n) => n + 3) : undefined}
@@ -397,6 +370,9 @@ export default function Home(props: Props) {
                   <span>
                     {stats.ratingsOnly > 0 && stats.ratingsOnly + " rated without a finish date"}
                   </span>
+                  <button className="home-link" onClick={() => props.onNavigate("stats")}>
+                    View statistics <ArrowRight size={14} />
+                  </button>
                   <button className="home-link" onClick={() => props.onNavigate("diary")}>
                     Open diary <ArrowRight size={14} />
                   </button>

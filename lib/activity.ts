@@ -155,9 +155,9 @@ export function progressDraft(item: Media, value: number, percent: boolean): Med
   };
 }
 
-export function compareScore(items: Media[], target: Media, score: number) {
+export function ratingPeers(items: Media[], target: Media) {
   const season = (item: Media) => item.kind === "tv" && splitTVTitle(item.title).number !== null;
-  const peers = items
+  return items
     .filter(
       (i) =>
         i.id !== target.id &&
@@ -166,6 +166,21 @@ export function compareScore(items: Media[], target: Media, score: number) {
         season(i) === season(target),
     )
     .sort((a, b) => a.score! - b.score! || a.title.localeCompare(b.title));
+}
+
+// Tied scores share a rank. The percentile is the fraction strictly below.
+export function scorePosition(peers: Media[], score: number) {
+  const above = peers.filter((i) => i.score! > score).length;
+  const lower = peers.filter((i) => i.score! < score).length;
+  return {
+    rank: above + 1,
+    percentile: peers.length ? Math.round((lower * 100) / peers.length) : null,
+    ties: peers.length - above - lower,
+  };
+}
+
+export function compareScore(items: Media[], target: Media, score: number) {
+  const peers = ratingPeers(items, target);
   const tie = peers.find((i) => i.score === score);
   const lower = peers.filter((i) => i.score! < score).at(-1),
     upper = peers.find((i) => i.score! > score);

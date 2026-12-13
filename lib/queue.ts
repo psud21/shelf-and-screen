@@ -27,11 +27,29 @@ export function queueItems(
           ).includes(search)),
     )
     .sort((a, b) => {
-      if (sort === "priority" && a.priority !== b.priority)
+      if (sort === "custom" && a.queueOrder !== b.queueOrder)
+        return (
+          (a.queueOrder ?? Number.MAX_SAFE_INTEGER) - (b.queueOrder ?? Number.MAX_SAFE_INTEGER)
+        );
+      if ((sort === "priority" || sort === "custom") && a.priority !== b.priority)
         return Number(b.priority) - Number(a.priority);
       if (sort === "title") return a.title.localeCompare(b.title);
       return b.addedAt.localeCompare(a.addedAt) || a.title.localeCompare(b.title);
     });
+}
+
+// Abort a stale reorder while keeping simultaneous edits to other fields.
+export function reorderQueue(items: Media[], expected: string[], source: string, target: string) {
+  const ids = queueItems(items, { sort: "custom" }).map((i) => i.id);
+  if (ids.length !== expected.length || ids.some((id, n) => id !== expected[n]))
+    throw new Error("Your queue changed elsewhere. Reload before rearranging.");
+  const from = ids.indexOf(source),
+    to = ids.indexOf(target);
+  if (from === to || from < 0 || to < 0) return items;
+  ids.splice(from, 1);
+  ids.splice(to, 0, source);
+  const order = new Map(ids.map((id, n) => [id, n]));
+  return items.map((i) => (order.has(i.id) ? { ...i, queueOrder: order.get(i.id) } : i));
 }
 
 // Recommending an existing queued title adds context to that same entry. Library
