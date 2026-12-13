@@ -1,4 +1,5 @@
 import {
+  ChartNoAxesColumn,
   BookOpen,
   BookMarked,
   Plus,
@@ -24,6 +25,7 @@ export const sections = [
   { id: "tv", label: "TV", short: "TV", hash: "tv", Icon: Tv },
   { id: "queue", label: "Queue", short: "Queue", hash: "queue", Icon: ListOrdered },
   { id: "diary", label: "Diary", short: "Diary", hash: "diary", Icon: BookMarked },
+  { id: "stats", label: "Stats", short: "Stats", hash: "stats", Icon: ChartNoAxesColumn },
   { id: "all", label: "All titles", short: "All", hash: "overview", Icon: Rows3 },
 ];
 const storageNames = { github: "GitHub", browser: "This browser", none: "Connect library" };
@@ -36,9 +38,10 @@ export default function MediaNavigation({
   current: string;
   onNavigate: (kind: string) => void;
 }) {
-  const { storage, openStorage, log, locked } = useHub();
+  const { storage, openStorage, log, locked, saveState } = useHub();
+  const status = { idle: "", saving: "Saving…", saved: "Saved", error: "Save failed" }[saveState];
   const [browse, setBrowse] = useState(false);
-  const library = sections.filter((s) => ["all", "book", "movie", "tv"].includes(s.id));
+  const library = sections.filter((s) => ["all", "book", "movie", "tv", "stats"].includes(s.id));
   const StorageIcon = storageIcons[storage];
   // Let the browser handle modified clicks (new tab, new window) on its own.
   const go = (id: string) => (event: MouseEvent) => {
@@ -82,12 +85,18 @@ export default function MediaNavigation({
         <button
           type="button"
           className={`bs-storage ${storage === "none" ? "needs-setup" : ""}`}
-          aria-label={`Library storage: ${storageNames[storage]}`}
+          aria-label={`Library storage: ${storageNames[storage]} ${status}`}
+          disabled={saveState === "saving"}
           title="Where your library is kept"
           onClick={openStorage}
         >
           <StorageIcon size={14} />
-          {storageNames[storage]}
+          <span>{storageNames[storage]}</span>
+          {status && (
+            <span className={"save-dot " + saveState} role="status" title={status}>
+              <span className="sr-only">{status}</span>
+            </span>
+          )}
         </button>
       </div>
       {/* On phones the sections move to a tab bar along the bottom edge. */}

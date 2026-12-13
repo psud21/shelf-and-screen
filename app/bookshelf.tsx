@@ -18,6 +18,9 @@ import {
   ChevronRight,
   Download,
   LoaderCircle,
+  LibraryBig,
+  LayoutGrid,
+  List,
   Pencil,
   Plus,
   Search,
@@ -29,19 +32,23 @@ import { type Media, seriesLabel, statusNames, yearLabel } from "../lib/media";
 import {
   getPageCount,
   packShelves,
+  seriesSlots,
+  readingFraction,
   sortBooks,
   spineAppearance,
   spineTitle,
 } from "../lib/bookshelf.mjs";
 import "./bookshelf.css";
 import "./shelf.css";
+import "./shelf-views.css";
+import { deviceStorage } from "../lib/storage";
 import BookCover from "./book-cover";
 import BookReveal, { type BookOrigin } from "./book-reveal";
 import { ConnectButton, StorageLabel } from "./hub-context";
 import { ShelfPlaceholder } from "./placeholders";
 
 type Shelf = "all" | "planned" | "progress" | "finished" | "paused" | "kindle";
-type Sort = "date" | "score" | "pages" | "genre";
+type Sort = "date" | "score" | "pages" | "genre" | "series";
 type Props = {
   books: Media[];
   query: string;
@@ -61,7 +68,27 @@ type Props = {
   onRetry: () => void;
 };
 
+const views = { Shelf: LibraryBig, Covers: LayoutGrid, List };
+const finishes = ["Walnut", "Black oak", "Maple"];
+function usePreference(key: string, options: string[]) {
+  const [value, change] = useState(() => {
+    const saved = deviceStorage().getItem(key);
+    return saved && options.includes(saved) ? saved : options[0];
+  });
+  function setValue(v: string) {
+    change(v);
+    try {
+      deviceStorage().setItem(key, v);
+    } catch {
+      /* Session-only when storage is unavailable. */
+    }
+  }
+  return [value, setValue] as const;
+}
+
 export default function Bookshelf(props: Props) {
+  const [view, setView] = usePreference("ss-books-view", Object.keys(views));
+  const [finish, setFinish] = usePreference("ss-books-wood", finishes);
   const [sort, setSort] = useState<Sort>("date"),
     [ascending, setAscending] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null),
@@ -87,15 +114,15 @@ export default function Bookshelf(props: Props) {
   useEffect(() => {
     setPage(0);
     setPreviewId(null);
-  }, [props.query, props.shelf, sort, ascending, width]);
+  }, [props.query, props.shelf, sort, ascending, width, view]);
 
   function preview(
     book: Media,
     event: MouseEvent<HTMLButtonElement> | FocusEvent<HTMLButtonElement>,
   ) {
     const rect = event.currentTarget.getBoundingClientRect(),
-      tooltipWidth = Math.min(420, window.innerWidth - 32),
-      below = rect.top < 160;
+      tooltipWidth = Math.min(335, window.innerWidth - 32),
+      below = rect.top < 185 && window.innerHeight - rect.bottom > 185;
     setTitlePosition({
       left: Math.max(
         16,
@@ -104,7 +131,7 @@ export default function Bookshelf(props: Props) {
           rect.left + rect.width / 2 - tooltipWidth / 2,
         ),
       ),
-      top: below ? rect.bottom + 10 : rect.top - 10,
+      top: below ? rect.bottom + 10 : Math.max(172, rect.top - 22),
       width: tooltipWidth,
       below,
     });
@@ -127,7 +154,7 @@ export default function Bookshelf(props: Props) {
             props.shelf === book.status;
           return (
             shelfMatch &&
-            `${book.title} ${book.creator} ${book.notes} ${book.genre}`
+            `${book.title} ${book.creator} ${book.notes} ${book.genre} ${book.series || ""}`
               .toLowerCase()
               .includes(props.query.toLowerCase())
           );
@@ -137,11 +164,21 @@ export default function Bookshelf(props: Props) {
       ),
     [props.books, props.shelf, props.query, sort, ascending],
   );
-  const rows = useMemo(() => packShelves(books, width), [books, width]);
-  const pages = Math.max(1, Math.ceil(rows.length / 2));
+  const gaps = sort === "series" && !props.query && props.shelf === "all" && view === "Shelf";
+  const rows = useMemo(
+    () => (view === "Shelf" ? packShelves(gaps ? seriesSlots(books) : books, width) : []),
+    [books, width, gaps, view],
+  );
+  const pages = Math.max(
+    1,
+    view === "Shelf" ? Math.ceil(rows.length / 2) : Math.ceil(books.length / 36),
+  );
   const currentPage = Math.min(page, pages - 1);
   const visibleRows = rows.slice(currentPage * 2, currentPage * 2 + 2);
-  const visibleBooks = visibleRows.flat();
+  const visibleBooks =
+    view === "Shelf"
+      ? visibleRows.flat().filter((b) => !b.missingVolume)
+      : books.slice(currentPage * 36, currentPage * 36 + 36);
   const selected = visibleBooks.find((book) => book.id === selectedId) || visibleBooks[0];
   const active = visibleBooks.find((book) => book.id === previewId) || selected;
   const finished = props.books.filter((book) => book.status === "finished").length;
@@ -150,7 +187,22 @@ export default function Bookshelf(props: Props) {
   const average = rated.length
     ? Math.round(rated.reduce((sum, book) => sum + book.score!, 0) / rated.length)
     : null;
-  const visibleStart = rows.slice(0, currentPage * 2).reduce((sum, row) => sum + row.length, 0) + 1;
+  const visibleStart =
+    view === "Shelf"
+      ? rows
+          .slice(0, currentPage * 2)
+          .flat()
+          .filter((b) => !b.missingVolume).length + 1
+      : currentPage * 36 + 1;
+  function openBook(book: Media, event: MouseEvent<HTMLButtonElement>) {
+    setSelectedId(book.id);
+    setPreviewId(null);
+    const rect = event.currentTarget.getBoundingClientRect();
+    setReveal({
+      id: book.id,
+      origin: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+    });
+  }
   const activePages = active ? getPageCount(active) : null;
   const completed =
     active?.completedAt && /^\d{4}-\d{2}-\d{2}$/.test(active.completedAt)
@@ -161,7 +213,7 @@ export default function Bookshelf(props: Props) {
       : "";
 
   return (
-    <div className="bookshelf-page">
+    <div className="bookshelf-page" data-finish={finish}>
       <MediaNavigation current="book" onNavigate={props.onNavigate} />
       <main className="bs-main">
         {props.error && (
@@ -214,6 +266,7 @@ export default function Bookshelf(props: Props) {
                 { id: "score", label: "Rating" },
                 { id: "pages", label: "Length" },
                 { id: "genre", label: "Genre" },
+                { id: "series", label: "Series" },
               ] as const
             ).map((option) => (
               <button
@@ -223,7 +276,7 @@ export default function Bookshelf(props: Props) {
                   if (sort === option.id) setAscending(!ascending);
                   else {
                     setSort(option.id);
-                    setAscending(option.id === "genre");
+                    setAscending(option.id === "genre" || option.id === "series");
                   }
                 }}
               >
@@ -265,6 +318,30 @@ export default function Bookshelf(props: Props) {
             </label>
           </div>
         </div>
+        <div className="shelf-options">
+          <div role="group" aria-label="Collection view">
+            {Object.entries(views).map(([name, Icon]) => (
+              <button key={name} aria-pressed={name === view} onClick={() => setView(name)}>
+                <Icon size={15} />
+                {name}
+              </button>
+            ))}
+          </div>
+          {view === "Shelf" && (
+            <label>
+              <span>Shelf finish</span>
+              <select
+                aria-label="Shelf finish"
+                value={finish}
+                onChange={(e) => setFinish(e.target.value)}
+              >
+                {finishes.map((f) => (
+                  <option key={f}>{f}</option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
         <div className="bs-stage" ref={stage} aria-busy={props.loading}>
           {props.loading ? (
             <ShelfPlaceholder />
@@ -286,6 +363,42 @@ export default function Bookshelf(props: Props) {
                 Import books
               </button>
             </div>
+          ) : view !== "Shelf" ? (
+            <div className={view === "List" ? "book-list" : "book-grid"}>
+              {visibleBooks.map((book) => {
+                const fraction = readingFraction(book);
+                return (
+                  <button
+                    className="book-entry"
+                    key={book.id}
+                    onClick={(e) => openBook(book, e)}
+                    aria-haspopup="dialog"
+                  >
+                    <BookCover book={book} />
+                    <span className="book-info">
+                      <strong>{book.title}</strong>
+                      <small>{[book.creator, seriesLabel(book)].filter(Boolean).join(" · ")}</small>
+                      <small>
+                        {book.status === "progress" && book.progress
+                          ? book.progress
+                          : statusNames[book.status]}
+                      </small>
+                      {fraction !== null && (
+                        <span className="home-progress">
+                          <span style={{ width: Math.round(fraction * 100) + "%" }} />
+                        </span>
+                      )}
+                    </span>
+                    {book.score !== null && (
+                      <b>
+                        {book.score}
+                        <span className="sr-only"> out of 100</span>
+                      </b>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           ) : (
             visibleRows.map((row, index) => (
               <div
@@ -295,6 +408,20 @@ export default function Bookshelf(props: Props) {
                 onMouseLeave={() => setPreviewId(null)}
               >
                 {row.map((book) => {
+                  if (book.missingVolume) {
+                    const label = book.series + " · Missing #" + book.missingVolume;
+                    return (
+                      <span
+                        key={book.id}
+                        className="shelf-gap"
+                        title={label}
+                        aria-label={label}
+                        style={{ width: spineAppearance(book).width }}
+                      >
+                        #{book.missingVolume}
+                      </span>
+                    );
+                  }
                   const art = spineAppearance(book),
                     reading = book.status === "progress",
                     unrated = book.score === null;
@@ -320,15 +447,7 @@ export default function Bookshelf(props: Props) {
                         if (event.key === "Escape") setPreviewId(null);
                       }}
                       onBlur={() => setPreviewId(null)}
-                      onClick={(event) => {
-                        setSelectedId(book.id);
-                        setPreviewId(null);
-                        const rect = event.currentTarget.getBoundingClientRect();
-                        setReveal({
-                          id: book.id,
-                          origin: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
-                        });
-                      }}
+                      onClick={(event) => openBook(book, event)}
                       aria-haspopup="dialog"
                     >
                       {reading && <span className="bs-spine-ribbon" aria-hidden="true" />}
@@ -350,20 +469,23 @@ export default function Bookshelf(props: Props) {
             ))
           )}
         </div>
-        <div className="bs-shelf-meta">
-          <p className="bs-legend">
-            <span>
-              <span className="bs-legend-score">87</span> your rating
-            </span>
-            <span>
-              <span className="bs-legend-kindle">K</span> on Kindle
-            </span>
-            <span>
-              <span className="bs-legend-ribbon" /> reading, with progress
-            </span>
-            <span>Taller spines are longer books</span>
-          </p>
-        </div>
+        {view === "Shelf" && (
+          <div className="bs-shelf-meta">
+            <p className="bs-legend">
+              <span>
+                <span className="bs-legend-score">87</span> your rating
+              </span>
+              <span>
+                <span className="bs-legend-kindle">K</span> on Kindle
+              </span>
+              <span>
+                <span className="bs-legend-ribbon" /> reading, with progress
+              </span>
+              <span>Taller spines are longer books</span>
+              {gaps && <span>Dashed spines mark gaps in your series</span>}
+            </p>
+          </div>
+        )}
         {books.length > 0 && (
           <nav className="bs-pagination" aria-label="Bookshelf pages">
             <span>
@@ -396,7 +518,7 @@ export default function Bookshelf(props: Props) {
             </div>
           </nav>
         )}
-        {active && !props.loading && (
+        {view === "Shelf" && active && !props.loading && (
           <section className="bs-detail" aria-label="Selected book" aria-live="polite">
             <BookCover key={active.id} book={active} />
             <div className="bs-detail-copy">
@@ -482,7 +604,7 @@ export default function Bookshelf(props: Props) {
           )}
         </div>
         <footer className="bs-footer">
-          <span>Select a spine to pull out its cover, rating, and notes.</span>
+          <span>Select a book to see its cover, rating and notes.</span>
           <span className="bs-cover-credits">
             Covers:{" "}
             <a href="https://openlibrary.org/dev/docs/api/covers" target="_blank" rel="noreferrer">
@@ -498,8 +620,13 @@ export default function Bookshelf(props: Props) {
           className={`bs-title-tooltip ${titlePosition.below ? "is-below" : ""}`}
           style={{ left: titlePosition.left, top: titlePosition.top, width: titlePosition.width }}
         >
-          <strong>{active.title}</strong>
-          <span>{active.creator || "Author not added"}</span>
+          <BookCover key={active.id} book={active} />
+          <div>
+            <strong>{active.title}</strong>
+            <span>{active.creator || "Author not added"}</span>
+            <span>{seriesLabel(active)}</span>
+            <span>{active.progress || statusNames[active.status]}</span>
+          </div>
         </div>
       )}
       {openedBook && reveal && (

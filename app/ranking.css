@@ -1,0 +1,140 @@
+.ranking {
+  display: grid;
+  gap: 8px;
+  font-size: var(--text-sm);
+}
+.ranking-head,
+.ranking-summary,
+.rank-mini,
+.top-ten {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ranking-head,
+.ranking-summary {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.rank-mini {
+  align-items: flex-end;
+  gap: 3px;
+}
+.rank-mini i {
+  width: 7px;
+  background: var(--gold-lo);
+  border-radius: var(--radius-sm);
+}
+.ranking-summary {
+  color: var(--text-2);
+}
+.ranking-summary b,
+.top-ten {
+  color: var(--gold-hi);
+}
+.top-ten {
+  animation: rank-in 420ms var(--ease);
+}
+@keyframes rank-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.8);
+  }
+}
+.ranking-window {
+  overflow: hidden;
+  position: relative;
+  background: var(--surface-1);
+  border-radius: var(--radius-md);
+}
+.ranking-row {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 32px;
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) 38px;
+  gap: 6px;
+  align-items: center;
+  padding: 0 10px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  transition: transform 205ms var(--ease);
+}
+.ranking-row span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.ranking-row strong {
+  text-align: right;
+}
+.ranking-row.rating-current {
+  background: var(--gold-deep);
+  color: var(--gold-hi);
+  font-weight: var(--weight-semibold);
+  border-left: 3px solid var(--gold);
+  padding-left: 7px;
+  z-index: 1;
+}
+.duel {
+  text-align: center;
+}
+.duel > div {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 6px;
+  margin: 8px 0;
+}
+.duel button {
+  font-size: var(--text-sm);
+  background: var(--surface-1);
+  border: 1px solid var(--line-strong);
+  padding: 8px;
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+.duel button:hover {
+  border-color: var(--gold);
+}
+.duel .log-art {
+  margin: 0 auto 6px;
+}
+.duel small {
+  color: var(--text-2);
+}
+.log-body .log-commit {
+  position: sticky;
+  bottom: 0;
+  padding: 10px 0;
+  background: var(--surface-2);
+  z-index: 2;
+  border-top: 1px solid var(--line-strong);
+}
+.log-body .log-commit button {
+  min-width: 112px;
+}
+.log-body .log-fields {
+  gap: 10px;
+}
+.log-body .log-fields .home-link {
+  min-height: 34px;
+}
+.log-body .log-selected .log-art {
+  width: 46px;
+  height: 69px;
+}
+.log-body .log-selected {
+  padding-bottom: 10px;
+}
+.log-body .log-selected .log-copy strong {
+  font-size: var(--text-xl);
+}
+@media (max-width: 480px) {
+  .ranking-summary {
+    font-size: var(--text-xs);
+  }
+  .log-body .log-commit button {
+    padding: 8px;
+    font-size: var(--text-sm);
+  }
+}

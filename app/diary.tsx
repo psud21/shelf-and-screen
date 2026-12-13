@@ -120,6 +120,9 @@ export default function Diary(props: Props) {
                 <option key={y}>{y}</option>
               ))}
             </select>
+            <button className="secondary" onClick={() => props.onNavigate("stats")}>
+              Statistics
+            </button>
             <button className="primary" disabled={locked} onClick={() => log()}>
               <BookOpen size={16} />
               Log a title

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, Clapperboard, Minus, Plus } from "lucide-react";
 import { blankMedia, statusNames, typeNames, type Media } from "../lib/media";
-import { compareScore, progressDraft, type LogMode } from "../lib/activity";
+import RatingLadder from "./rating-ladder";
+import { progressDraft, type LogMode } from "../lib/activity";
 import { getPageCount, readingFraction } from "../lib/bookshelf.mjs";
 import { localToday } from "../lib/calendar-date.mjs";
 import { searchLibrary, searchCatalog, existingHit, resolveHit, type Hit } from "../lib/catalog";
@@ -254,7 +255,6 @@ function LogForm({
   }, [mode]);
   const value = Number(score);
   const valid = score !== "" && Number.isInteger(value) && value >= 0 && value <= 100;
-  const comparison = valid ? compareScore(items, item, value) : "";
   const label = progress
     ? "Save progress"
     : mode === "rate"
@@ -462,12 +462,12 @@ function LogForm({
               value={valid ? value : 75}
               onChange={(e) => setScore(e.target.value)}
             />
-            <div className="log-compare" aria-live="polite">
-              {comparison ||
-                (valid
-                  ? "Your score · " + value + "/100"
-                  : "Leave blank to save without a rating.")}
-            </div>
+            <RatingLadder
+              items={items}
+              item={item}
+              value={valid ? value : null}
+              onScore={setScore}
+            />
             {mode !== "rate" && (
               <label>
                 {book ? "Date finished" : "Date watched"}
@@ -502,7 +502,7 @@ function LogForm({
             {error}
           </p>
         )}
-        <div className="log-buttons">
+        <div className="log-buttons log-commit">
           <button type="submit" disabled={!!waiting} className="primary">
             {saving ? "Saving…" : label}
           </button>

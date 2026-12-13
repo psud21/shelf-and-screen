@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
+  GripVertical,
+  ArrowUp,
+  ArrowDown,
   BookOpen,
   BookmarkPlus,
   Clapperboard,
@@ -16,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { blankMedia, seriesLabel, typeNames, type Media } from "../lib/media";
-import { prepareRecommendation, queueItems } from "../lib/queue";
+import { prepareRecommendation, queueItems, reorderQueue } from "../lib/queue";
 import MediaNavigation from "./media-navigation";
 import MediaThumbnail from "./media-thumbnail";
 import "./queue.css";
@@ -33,6 +36,7 @@ type Props = {
   onEdit: (item: Media) => void;
   onSave: (item: Media) => Promise<Media>;
   onExport: () => void;
+  onUpdate: (change: (items: Media[]) => Media[], summary: string) => Promise<void>;
   onNotice: (message: string) => void;
   onStart: () => void;
   onRetry: () => void;
@@ -48,8 +52,12 @@ const filters = [
 export default function Queue(props: Props) {
   const [query, setQuery] = useState(""),
     [kind, setKind] = useState("all"),
-    [sort, setSort] = useState("priority"),
+    [sort, setSort] = useState(() =>
+      props.items.some((i) => i.queueOrder !== undefined) ? "custom" : "priority",
+    ),
     [recommendedOnly, setRecommendedOnly] = useState(false);
+  const [dragging, setDragging] = useState("");
+  const [over, setOver] = useState("");
   const [draft, setDraft] = useState<Media | null>(null),
     [busy, setBusy] = useState(""),
     [actionError, setActionError] = useState("");
@@ -63,6 +71,23 @@ export default function Queue(props: Props) {
   useEffect(() => {
     if (draft) titleInput.current?.focus();
   }, [!!draft]);
+  const arranging = sort === "custom" && !filtered;
+  async function move(id: string, to: string) {
+    setDragging("");
+    setOver("");
+    if (!arranging || disabled || !to || to === id) return;
+    setBusy("reorder");
+    setActionError("");
+    try {
+      const old = visible.map((i) => i.id);
+      await props.onUpdate((list) => reorderQueue(list, old, id, to), "Reorder queue");
+      props.onNotice(props.demo ? "Sample queue rearranged" : "Queue order saved");
+    } catch (e) {
+      setActionError((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  }
   function add() {
     if (draft) {
       titleInput.current?.focus();
@@ -312,6 +337,7 @@ export default function Queue(props: Props) {
                 onChange={(event) => setSort(event.target.value)}
               >
                 <option value="priority">Priority first</option>
+                <option value="custom">My order · rearrange</option>
                 <option value="newest">Newest added</option>
                 <option value="title">Title A–Z</option>
               </select>
@@ -323,6 +349,13 @@ export default function Queue(props: Props) {
             )}
           </div>
         </div>
+        {sort === "custom" && (
+          <p className="form-hint queue-order-help">
+            {filtered
+              ? "Clear filters to rearrange the queue."
+              : "Drag by the handle or use the arrows. Home follows this order. Priority stars are kept separately."}
+          </p>
+        )}
         <div className="queue-list" aria-busy={props.loading}>
           {props.loading ? (
             <RowPlaceholders variant="queue" />
@@ -350,7 +383,58 @@ export default function Queue(props: Props) {
                 const Icon = icons[item.kind],
                   start = item.kind === "book" ? "Start reading" : "Start watching";
                 return (
-                  <li key={item.id} className={item.priority ? "is-priority" : ""}>
+                  <li
+                    key={item.id}
+                    className={
+                      (item.priority ? "is-priority" : "") +
+                      (over === item.id ? " drop-target" : "")
+                    }
+                    onDragOver={(e) => {
+                      if (dragging && arranging) {
+                        e.preventDefault();
+                        setOver(item.id);
+                      }
+                    }}
+                    onDrop={(e) => {
+                      if (dragging) {
+                        e.preventDefault();
+                        void move(dragging, item.id);
+                      }
+                    }}
+                  >
+                    {arranging && (
+                      <div className="queue-handle">
+                        <button
+                          disabled={disabled || index === 0}
+                          aria-label={"Move " + item.title + " up"}
+                          onClick={() => move(item.id, visible[index - 1]?.id)}
+                        >
+                          <ArrowUp size={15} />
+                        </button>
+                        <span
+                          aria-hidden="true"
+                          draggable={!disabled}
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData("text/plain", item.id);
+                            e.dataTransfer.effectAllowed = "move";
+                            setDragging(item.id);
+                          }}
+                          onDragEnd={() => {
+                            setDragging("");
+                            setOver("");
+                          }}
+                        >
+                          <GripVertical size={17} />
+                        </span>
+                        <button
+                          disabled={disabled || index === visible.length - 1}
+                          aria-label={"Move " + item.title + " down"}
+                          onClick={() => move(item.id, visible[index + 1]?.id)}
+                        >
+                          <ArrowDown size={15} />
+                        </button>
+                      </div>
+                    )}
                     <span className="queue-position" aria-hidden="true">
                       {String(index + 1).padStart(2, "0")}
                     </span>
@@ -406,7 +490,7 @@ export default function Queue(props: Props) {
                           update(
                             item,
                             { priority: !item.priority },
-                            item.priority ? "Priority removed" : "Moved to the top of your queue",
+                            item.priority ? "Priority removed" : "Marked as a priority",
                           )
                         }
                       >

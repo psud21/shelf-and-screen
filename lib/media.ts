@@ -53,6 +53,8 @@ export const mediaSchema = z
     progress: z.string().max(100).default(""),
     genre: z.string().max(150).default(""),
     priority: z.boolean().default(false),
+    pinned: z.boolean().optional(),
+    queueOrder: z.number().int().nonnegative().optional(),
     completedAt: z.string().max(10).default(""),
     addedAt: z.string().max(40),
     activityAt: z.string().max(40).optional(),

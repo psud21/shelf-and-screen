@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Star } from "lucide-react";
 import { runtimeLabel, statusNames, type Media } from "../lib/media";
 import { useHub } from "./hub-context";
@@ -20,6 +20,37 @@ type Props = {
 
 export default function MovieDetail(props: Props) {
   const { item } = props;
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const poster = panel.current;
+    const origin = document.querySelector<HTMLElement>(
+      '[data-media-id="' + CSS.escape(item.id) + '"]',
+    );
+    if (!poster || !origin || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const rect = origin.getBoundingClientRect(),
+      dest = poster.getBoundingClientRect();
+    if (rect.bottom < 0 || rect.top > innerHeight || !dest.width) return;
+    const dx = rect.left + rect.width / 2 - dest.left - dest.width / 2,
+      dy = rect.top + rect.height / 2 - dest.top - dest.height / 2;
+    const animation = poster.animate(
+      [
+        {
+          transform:
+            "translate(" +
+            dx +
+            "px," +
+            dy +
+            "px) scale(" +
+            Math.min(1, rect.width / dest.width) +
+            ")",
+          opacity: 0.25,
+        },
+        { transform: "none", opacity: 1 },
+      ],
+      { duration: 380, easing: "cubic-bezier(.2,.7,.2,1)" },
+    );
+    return () => animation.cancel();
+  }, [item.id]);
   // A real wide still when one is saved; otherwise the poster, blurred.
   const [failedBackdrop, setFailedBackdrop] = useState("");
   const saved = /^https:\/\//i.test(item.backdropUrl || "") ? item.backdropUrl! : "";
@@ -51,7 +82,7 @@ export default function MovieDetail(props: Props) {
           />
         )}
         <div className="film-hero-content">
-          <div className="film-poster" aria-hidden="true">
+          <div ref={panel} className="film-poster" aria-hidden="true">
             {props.poster}
           </div>
           <div className="film-title">

@@ -643,3 +643,48 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.queue-handle {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--text-2);
+}
+.queue-handle span {
+  cursor: grab;
+  padding: 4px 6px;
+  display: flex;
+}
+.queue-handle button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+}
+.queue-handle button:enabled:hover {
+  color: var(--gold);
+}
+.queue-list li.drop-target {
+  border-color: var(--gold);
+  background: var(--gold-tint-1);
+}
+.queue-order-help {
+  margin: 0 0 14px;
+}
+@media (max-width: 700px) {
+  .queue-handle {
+    order: 4;
+    flex-direction: row;
+    width: 100%;
+    justify-content: center;
+  }
+  .queue-handle button {
+    height: 42px;
+    width: 44px;
+  }
+  .queue-handle span {
+    display: none;
+  }
+}

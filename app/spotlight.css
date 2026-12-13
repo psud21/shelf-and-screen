@@ -1,0 +1,263 @@
+.home-main.with-spotlight {
+  padding-top: 24px;
+}
+.spotlight {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  min-height: clamp(250px, 23vw, 325px);
+  display: flex;
+  align-items: center;
+  padding: clamp(24px, 3.35vw, 54px);
+  background: var(--surface-1);
+}
+.scenery,
+.spotlight .still,
+.spotlight:before,
+.spotlight .light-leak {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.scenery {
+  z-index: -4;
+  background: center / cover url("./dusk.svg");
+}
+.spotlight .still {
+  z-index: -3;
+  object-position: 50% 33%;
+}
+.spotlight:before {
+  content: "";
+  z-index: -1;
+  background:
+    linear-gradient(
+      90deg,
+      var(--bg) 0%,
+      color-mix(in srgb, var(--bg) 85%, transparent) 27%,
+      transparent 62%,
+      var(--shade-1)
+    ),
+    linear-gradient(0deg, var(--shade-2), transparent 43%);
+}
+.spotlight .light-leak {
+  z-index: -2;
+  mix-blend-mode: color;
+  opacity: 0.6;
+  mask-image: linear-gradient(100deg, black 20%, transparent 60%, black);
+}
+.spotlight-copy {
+  width: min(50%, 530px);
+  min-width: 0;
+}
+.spotlight .collection-eyebrow {
+  color: var(--gold-hi);
+}
+.spotlight h1 {
+  margin: 14px 0 8px;
+  font: var(--weight-medium) clamp(38px, 4.6vw, 68px)/1.02 var(--font-display);
+  letter-spacing: var(--tracking-tight);
+}
+.spotlight p {
+  color: var(--text);
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere;
+  text-shadow: 0 1px 6px var(--shade-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.spotlight .log-launch {
+  margin-top: 25px;
+  background: color-mix(in srgb, var(--bg) 76%, transparent);
+  backdrop-filter: blur(16px);
+  border-color: var(--tint-3);
+  padding: 12px 15px;
+  color: var(--text);
+  font-size: var(--text-md);
+  border-radius: var(--radius-md);
+  max-width: 425px;
+  min-height: 48px;
+}
+.spotlight .log-launch:hover {
+  border-color: var(--gold);
+  background: var(--surface-1);
+}
+.feature-jacket {
+  position: absolute;
+  width: clamp(108px, 14%, 178px);
+  aspect-ratio: 2/3;
+  right: 8.5%;
+  padding: 0;
+  box-shadow:
+    5px 10px 20px var(--shade-3),
+    0 20px 65px var(--shade-3);
+  border-radius: var(--radius-sm);
+  transform: perspective(860px) rotateY(-12deg) rotateZ(4deg);
+  transition: transform var(--slow) var(--ease);
+}
+.feature-jacket.bound:before {
+  content: "";
+  position: absolute;
+  inset: 1% 0 1% 3%;
+  background: repeating-linear-gradient(90deg, var(--gold-pale) 0 1px, var(--gold-lo) 1px 2px);
+  transform: translateX(6px) skewY(-1deg);
+  border-radius: var(--radius-sm);
+  z-index: -1;
+  border-right: 2px solid var(--gold-deep);
+}
+.feature-jacket:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(112deg, var(--tint-3), transparent 70%);
+  box-shadow: inset 0 0 0 1px var(--tint-3);
+  border-radius: inherit;
+}
+.feature-jacket:hover,
+.feature-jacket:focus-visible {
+  transform: perspective(860px) rotateY(0deg) translateY(-4px);
+}
+.feature-jacket .bs-cover,
+.feature-jacket img,
+.feature-jacket > .generated-cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  min-width: 0;
+  border-radius: inherit;
+  overflow: hidden;
+}
+.feature-progress {
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  background: var(--shade-2);
+}
+.feature-progress i {
+  display: block;
+  height: 100%;
+  background: var(--gold-hi);
+}
+.spotlight-tools {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.spotlight-tools span {
+  margin-right: auto;
+}
+.spotlight-tools button {
+  min-height: 38px;
+}
+.with-spotlight .home-section {
+  margin-top: 32px;
+}
+.with-spotlight .home-now {
+  grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr));
+}
+.with-spotlight .home-now-copy {
+  flex: 1;
+}
+.with-spotlight .home-now-card {
+  background: linear-gradient(110deg, var(--gold-tint-1), transparent 55%), var(--surface-1);
+}
+.with-spotlight .home-now-card:has(.home-now-art:focus-visible),
+.with-spotlight .home-now-card:hover {
+  border-color: var(--gold-line);
+}
+.with-spotlight .home-now-art {
+  align-self: center;
+}
+.home-progress span,
+.feature-progress i {
+  transition: width var(--slow) var(--ease);
+}
+@media (max-width: 940px) {
+  .spotlight-copy {
+    width: 62%;
+  }
+  .spotlight:before {
+    background: linear-gradient(90deg, var(--bg), var(--shade-3) 50%, transparent 90%);
+  }
+  .feature-jacket {
+    right: 8%;
+  }
+  .scenery {
+    background-position: 62% center;
+  }
+}
+@media (max-width: 700px) {
+  .home-main.with-spotlight {
+    padding-top: 14px;
+  }
+  .spotlight-tools {
+    gap: 12px;
+    justify-content: space-between;
+  }
+  .spotlight-tools > span {
+    display: none;
+  }
+  .spotlight {
+    min-height: 244px;
+    padding: 20px 17px 78px;
+    align-items: flex-start;
+  }
+  .spotlight h1 {
+    font-size: clamp(30px, 7vw, 38px);
+    margin-top: 10px;
+  }
+  .spotlight p {
+    font-size: var(--text-sm);
+    -webkit-line-clamp: 3;
+  }
+  .spotlight-copy {
+    width: 67%;
+  }
+  .spotlight .collection-eyebrow {
+    font-size: 10px;
+    letter-spacing: var(--tracking-wide);
+  }
+  .spotlight .log-launch {
+    position: absolute;
+    left: 16px;
+    bottom: 15px;
+    width: calc(100% - 32px);
+    max-width: none;
+    margin: 0;
+    padding: 11px;
+  }
+  .feature-jacket {
+    width: clamp(68px, 21%, 99px);
+    top: 24px;
+    right: 6%;
+  }
+  .scenery {
+    background-position: 70% center;
+  }
+  .with-spotlight .home-section {
+    margin-top: 20px;
+  }
+  .spotlight:before {
+    background: linear-gradient(90deg, var(--bg) 1%, var(--shade-3) 58%, transparent);
+  }
+}
+@media (max-width: 400px) {
+  .spotlight {
+    min-height: 268px;
+  }
+  .spotlight .log-launch {
+    font-size: var(--text-sm);
+  }
+}
