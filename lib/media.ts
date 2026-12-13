@@ -21,6 +21,8 @@ export const episodeTrackerSchema = z
 const syncPointSchema = z.object({
   value: z.number().min(0).max(100).nullable(),
   at: z.string().max(10),
+  shelf: z.string().max(30).optional(),
+  completedAt: z.string().max(10).optional(),
 });
 export const mediaSchema = z
   .object({
@@ -53,6 +55,17 @@ export const mediaSchema = z
     priority: z.boolean().default(false),
     completedAt: z.string().max(10).default(""),
     addedAt: z.string().max(40),
+    activityAt: z.string().max(40).optional(),
+    diary: z
+      .array(
+        z.object({
+          date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          action: z.enum(["progress", "rating", "finish", "repeat", "start"]),
+          detail: z.string().max(100).optional(),
+          score: z.number().int().min(0).max(100).nullable().optional(),
+        }),
+      )
+      .optional(),
     source: z.string().max(60).default("Manual"),
     sourceRating: z.string().max(100).default(""),
     isbn: z.string().max(30).default(""),
@@ -141,9 +154,9 @@ export function seriesLabel(item: Pick<Media, "series" | "seriesNumber" | "kind"
   const unit = item.kind === "book" ? "Book" : "Part";
   return `${item.series}, ${/[-–]/.test(item.seriesNumber) ? `${unit}s` : unit} ${item.seriesNumber}`;
 }
-/** The day a title was finished, falling back to the day it was rated. */
+/** Rating a title does not establish when it was read or watched. */
 export function finishedOn(item: Pick<Media, "completedAt" | "ratedAt">): string {
-  const date = item.completedAt || item.ratedAt || "";
+  const date = item.completedAt || "";
   return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "";
 }
 /** "2 h 12 min" */

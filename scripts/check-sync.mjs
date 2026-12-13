@@ -117,7 +117,9 @@ plan = planImport([fromGoodreads, fromCriticker], goodreads, "goodreads");
 const applied = applyImport([fromGoodreads, fromCriticker], plan, {}, "goodreads", today);
 assert.equal(applied.updated, 1);
 assert.equal(applied.items[0].score, 100);
-assert.deepEqual(applied.items[0].sync, { goodreads: { value: 5, at: today } });
+assert.deepEqual(applied.items[0].sync, {
+  goodreads: { value: 5, at: today, shelf: "finished", completedAt: "" },
+});
 assert.equal(applied.items[1], fromCriticker);
 // Choosing "mine" keeps your score but still records what the service holds.
 const kept = applyImport([fromGoodreads], plan, { [fromGoodreads.id]: "mine" }, "goodreads", today);

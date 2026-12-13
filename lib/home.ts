@@ -1,3 +1,4 @@
+import { diaryEntries } from "./activity.ts";
 import { finishedOn, type Media } from "./media.ts";
 import { queueItems } from "./queue.ts";
 import { getPageCount, readingFraction } from "./bookshelf.mjs";
@@ -18,7 +19,7 @@ export type InProgress = { item: Media; fraction: number | null; detail: string 
 export function inProgress(items: Media[]): InProgress[] {
   return items
     .filter((item) => item.status === "progress")
-    .sort((a, b) => (b.completedAt || b.addedAt).localeCompare(a.completedAt || a.addedAt))
+    .sort((a, b) => (b.activityAt || b.addedAt).localeCompare(a.activityAt || a.addedAt))
     .map((item) => {
       if (item.kind === "tv" && item.episodeTracker) {
         const summary = episodeSummary(item)!;
@@ -78,6 +79,8 @@ export type YearStats = {
   books: number;
   films: number;
   shows: number;
+  seasons: number;
+  ratingsOnly: number;
   pages: number;
   minutes: number;
   average: number | null;
@@ -88,17 +91,26 @@ export type YearStats = {
  * yet, the most recent year that has something is used instead.
  */
 export function yearStats(items: Media[], year: string): YearStats | null {
-  const finished = items.filter((item) => item.status === "finished" && finishedOn(item));
-  if (!finished.length) return null;
-  const years = finished.map((item) => finishedOn(item).slice(0, 4)).sort();
+  const rows = diaryEntries(items).filter((e) => e.action === "finish" || e.action === "repeat");
+  const undated = items.filter(
+    (item) => !finishedOn(item) && !!item.ratedAt && item.score !== null,
+  );
+  const years = [...rows.map((r) => r.date), ...undated.map((i) => i.ratedAt!)]
+    .map((d) => d.slice(0, 4))
+    .sort();
+  if (!years.length) return null;
   const chosen = years.includes(year) ? year : years.at(-1)!;
-  const inYear = finished.filter((item) => finishedOn(item).startsWith(chosen));
+  const inYear = rows
+    .filter((r) => r.date.startsWith(chosen))
+    .map((r) => ({ ...r.item, score: r.score ?? null }));
   const rated = inYear.filter((item) => item.score !== null);
   return {
     year: chosen,
     books: inYear.filter((item) => item.kind === "book").length,
     films: inYear.filter((item) => item.kind === "movie").length,
-    shows: inYear.filter((item) => item.kind === "tv").length,
+    shows: inYear.filter((item) => item.kind === "tv" && !isSeason(item)).length,
+    seasons: inYear.filter(isSeason).length,
+    ratingsOnly: undated.filter((item) => item.ratedAt!.startsWith(chosen)).length,
     pages: inYear
       .filter((item) => item.kind === "book")
       .reduce((sum, item) => sum + (getPageCount(item) ?? 0), 0),

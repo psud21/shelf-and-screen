@@ -46,13 +46,35 @@ export function baseValue(item: Media, service: Service): number | null | undefi
   return undefined;
 }
 
+function shelfState(item: Media) {
+  return { shelf: item.status, completedAt: item.status === "finished" ? item.completedAt : "" };
+}
+
+// Older libraries only stored a rating. Remember the old shelf on its first
+// local edit, without treating every existing book as an outstanding change.
+export function rememberShelf(previous: Media, next: Media) {
+  if (
+    previous.kind !== "book" ||
+    next.kind !== "book" ||
+    previous.sync?.goodreads?.shelf !== undefined ||
+    (previous.status === next.status && previous.completedAt === next.completedAt)
+  )
+    return next;
+  const base = baseValue(previous, "goodreads");
+  return base === undefined
+    ? next
+    : withSyncPoint(next, "goodreads", base, previous.sync?.goodreads?.at ?? "", previous);
+}
+
 export function withSyncPoint(
   item: Media,
   service: Service,
   value: number | null,
   today: string,
+  snapshot: Media = item,
 ): Media {
-  return { ...item, sync: { ...item.sync, [service]: { value, at: today } } };
+  const fields = service === "goodreads" ? shelfState(snapshot) : {};
+  return { ...item, sync: { ...item.sync, [service]: { value, at: today, ...fields } } };
 }
 
 /* ---------- 1. bringing in a service's export ---------- */
@@ -121,6 +143,8 @@ export type Difference = {
   theirRatedAt: string;
 };
 export type ImportPlan = {
+  // The service snapshot can differ from the local shelf even when ratings agree.
+  snapshots: Map<string, Media>;
   differences: Difference[];
   /** Titles on the service that aren't in your library yet. */
   additions: Media[];
@@ -131,7 +155,13 @@ export type ImportPlan = {
 };
 
 export function planImport(items: Media[], incoming: Incoming[], service: Service): ImportPlan {
-  const plan: ImportPlan = { differences: [], additions: [], matching: [], onlyHere: [] };
+  const plan: ImportPlan = {
+    snapshots: new Map(),
+    differences: [],
+    additions: [],
+    matching: [],
+    onlyHere: [],
+  };
   const seen = new Set<string>();
   const name = serviceNames[service];
   for (const entry of incoming) {
@@ -143,6 +173,7 @@ export function planImport(items: Media[], incoming: Incoming[], service: Servic
     }
     if (seen.has(item.id)) continue;
     seen.add(item.id);
+    plan.snapshots.set(item.id, entry.item);
     const here = serviceValue(item, service);
     const there = entry.value;
     const base = baseValue(item, service);
@@ -214,6 +245,10 @@ export function applyImport(
       const choice = choices[item.id] ?? difference.suggested;
       let changed = item;
       if (choice === "theirs" && difference.there !== null) {
+        if (item.score !== difference.item.score)
+          throw new Error(
+            "A rating changed while you were reviewing. Reopen the file to compare again.",
+          );
         changed = {
           ...item,
           score: scoreFrom(difference.there, service),
@@ -223,11 +258,18 @@ export function applyImport(
         };
         updated++;
       }
-      return withSyncPoint(changed, service, difference.there, today);
+      return withSyncPoint(changed, service, difference.there, today, plan.snapshots.get(item.id));
     }
     if (matching.has(item.id))
-      return withSyncPoint(item, service, serviceValue(item, service), today);
-    if (onlyHere.has(item.id)) return withSyncPoint(item, service, null, today);
+      return withSyncPoint(
+        item,
+        service,
+        serviceValue(plan.snapshots.get(item.id)!, service),
+        today,
+        plan.snapshots.get(item.id),
+      );
+    if (onlyHere.has(item.id))
+      return withSyncPoint(item, service, null, today, plan.snapshots.get(item.id));
     return item;
   });
   return { items: next, updated };
@@ -249,14 +291,19 @@ export function outgoing(items: Media[], service: Service): Outgoing {
     if (service === "goodreads" ? item.kind !== "book" : item.kind === "book") continue;
     const here = serviceValue(item, service);
     const base = baseValue(item, service);
-    if (here === base) continue;
+    const point = item.sync?.goodreads;
+    const bookChanged =
+      service === "goodreads" &&
+      point?.shelf !== undefined &&
+      (point.shelf !== item.status || point.completedAt !== shelfState(item).completedAt);
+    if (here === base && !bookChanged) continue;
     if (service === "criticker") {
       if (here === null) continue;
       if (typeof base === "number") result.byHand.push(item);
       else result.send.push(item);
     } else {
       // Never-synced unrated books still go, so they land on your Goodreads shelves.
-      if (here === null && base === null) continue;
+
       result.send.push(item);
     }
   }
@@ -269,8 +316,12 @@ export function markSent(
   ids: Set<string>,
   service: Service,
   today: string,
+  sent?: Media[],
 ): Media[] {
-  return items.map((item) =>
-    ids.has(item.id) ? withSyncPoint(item, service, serviceValue(item, service), today) : item,
-  );
+  const snapshot = sent && new Map(sent.map((item) => [item.id, item]));
+  return items.map((item) => {
+    if (!ids.has(item.id)) return item;
+    const original = snapshot?.get(item.id) ?? item;
+    return withSyncPoint(item, service, serviceValue(original, service), today, original);
+  });
 }

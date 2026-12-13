@@ -31,6 +31,19 @@ const data = [
 ];
 const before = JSON.stringify(data);
 assert.deepEqual(
+  tvGalleryRows(
+    [
+      entry("early", "No tracked release", 0, { nextReleaseDate: "2026-04-01" }),
+      entry("late", "Tracked", 0, {
+        nextReleaseDate: "2026-08-01",
+        nextReleaseTitle: "Season two",
+      }),
+    ],
+    { sort: "release" },
+  ).map((g) => g.title),
+  ["Tracked", "No tracked release"],
+);
+assert.deepEqual(
   tvGalleryRows(data).map((group) => group.title),
   ["B Show", "A Show", "C Show", "D Show"],
 );

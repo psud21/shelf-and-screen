@@ -1,13 +1,14 @@
 import MediaNavigation from "./media-navigation";
 
 import { useMemo, useState } from "react";
-import { ArrowUp, Bookmark, Clapperboard, Download, Plus, Search, Upload, X } from "lucide-react";
-import { blankMedia, statusNames, type Media } from "../lib/media";
+import { ArrowUp, Clapperboard, Plus } from "lucide-react";
+import { blankMedia, type Media } from "../lib/media";
 import { movieRows, moviePosterFor } from "../lib/movie-gallery.mjs";
 import "./movie-gallery.css";
 import MovieDetail from "./movie-detail";
 import { ConnectButton, StorageLabel } from "./hub-context";
-import GeneratedCover from "./generated-cover";
+import MediaThumbnail from "./media-thumbnail";
+import { GalleryActions, GalleryControls, PosterCard } from "./gallery";
 import { PosterPlaceholders } from "./placeholders";
 
 type Props = {
@@ -18,27 +19,12 @@ type Props = {
   connected: boolean;
   onNavigate: (kind: string) => void;
   onEdit: (item: Media) => void;
-  onSave: (item: Media) => Promise<Media>;
+
   onImport: () => void;
   onExport: () => void;
   onStart: () => void;
   onRetry: () => void;
 };
-const posterFor = (item: Media): string => moviePosterFor(item);
-function PosterImage({ item }: { item: Media }) {
-  const src = posterFor(item),
-    [failed, setFailed] = useState("");
-  return (
-    <>
-      {src && failed !== src ? (
-        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(src)} />
-      ) : (
-        <GeneratedCover item={item} />
-      )}
-    </>
-  );
-}
-
 export default function MovieGallery(props: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState(""),
@@ -81,30 +67,7 @@ export default function MovieGallery(props: Props) {
               )}
             </p>
           </div>
-          <div className="mg-actions">
-            <button
-              className="bs-icon"
-              disabled={props.loading || !!props.error}
-              onClick={props.onImport}
-              aria-label="Import library"
-              title="Import library"
-            >
-              <Upload size={17} />
-            </button>
-            <button
-              className="bs-icon"
-              disabled={props.loading || !!props.error}
-              onClick={props.onExport}
-              aria-label="Export library"
-              title="Export library"
-            >
-              <Download size={17} />
-            </button>
-            <button className="bs-add" onClick={addMovie} disabled={props.loading || !!props.error}>
-              <Plus size={16} />
-              Add movie
-            </button>
-          </div>
+          <GalleryActions {...props} onAdd={addMovie} tv={false} />{" "}
         </div>
         {props.demo && !props.loading && (
           <div className="mg-sample">
@@ -123,52 +86,7 @@ export default function MovieGallery(props: Props) {
           </div>
         )}
         <div className="mg-toolbar">
-          <div className="mg-controls">
-            <label className="mg-search">
-              <Search size={17} />
-              <input
-                aria-label="Search movies"
-                value={query}
-                placeholder="Find a film, director, or note…"
-                onChange={(event) => setQuery(event.target.value)}
-              />
-              {query && (
-                <button aria-label="Clear movie search" onClick={() => setQuery("")}>
-                  <X size={16} />
-                </button>
-              )}
-            </label>
-            <label>
-              <span className="sr-only">Movie status</span>
-              <select
-                aria-label="Filter movies"
-                value={status}
-                onChange={(event) => setStatus(event.target.value)}
-              >
-                <option value="all">All movies</option>
-                <option value="planned">Up next</option>
-                <option value="finished">Watched</option>
-                <option value="progress">In progress</option>
-                <option value="paused">On hold</option>
-                <option value="dropped">Stopped</option>
-                <option value="unrated">Unrated</option>
-              </select>
-            </label>
-            <label>
-              <span className="sr-only">Sort movies</span>
-              <select
-                aria-label="Sort movies"
-                value={sort}
-                onChange={(event) => setSort(event.target.value)}
-              >
-                <option value="score">Highest rated</option>
-                <option value="year">Newest releases</option>
-                <option value="oldest">Oldest releases</option>
-                <option value="title">Title A–Z</option>
-                <option value="recent">Recently added</option>
-              </select>
-            </label>
-          </div>
+          <GalleryControls tv={false} {...{ query, setQuery, status, setStatus, sort, setSort }} />
           <div className="mg-results">
             <span aria-live="polite">
               {props.loading
@@ -220,41 +138,7 @@ export default function MovieGallery(props: Props) {
             </div>
           ) : (
             rows.map((item) => (
-              <button
-                className="mg-card"
-                data-media-id={item.id}
-                key={item.id}
-                onClick={() => setSelectedId(item.id)}
-                aria-haspopup="dialog"
-                aria-label={`View ${item.title}`}
-                title={item.title}
-              >
-                <span className="mg-poster">
-                  <PosterImage item={item} />
-                  {item.priority && (
-                    <span className="mg-priority" title="Top of my list">
-                      <Bookmark size={13} fill="currentColor" />
-                    </span>
-                  )}
-                  <span className={`mg-rating ${item.score === null ? "mg-unrated" : ""}`}>
-                    {item.score === null ? (
-                      "Unrated"
-                    ) : (
-                      <>
-                        {item.score}
-                        <small>/100</small>
-                      </>
-                    )}
-                  </span>
-                  <span className="mg-edit-hint">View film & notes</span>
-                </span>
-                <span className="mg-title">{item.title}</span>
-                <span className="mg-meta">
-                  {item.year || "Year unknown"}
-                  <span>·</span>
-                  {item.status === "finished" ? "Watched" : statusNames[item.status]}
-                </span>
-              </button>
+              <PosterCard key={item.id} item={item} open={() => setSelectedId(item.id)} />
             ))
           )}
         </section>
@@ -278,15 +162,13 @@ export default function MovieGallery(props: Props) {
       {selected && (
         <MovieDetail
           item={selected}
-          poster={<PosterImage key={selected.id} item={selected} />}
-          artwork={posterFor(selected)}
-          demo={props.demo}
+          poster={<MediaThumbnail key={selected.id} item={selected} />}
+          artwork={moviePosterFor(selected)}
           onClose={() => setSelectedId(null)}
           onEdit={() => {
             setSelectedId(null);
             props.onEdit(selected);
           }}
-          onSave={props.onSave}
           onPrevious={
             selectedIndex > 0 ? () => setSelectedId(rows[selectedIndex - 1].id) : undefined
           }

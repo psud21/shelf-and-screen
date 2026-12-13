@@ -1,0 +1,417 @@
+/* Shared log and diary surfaces */
+.nav-log,
+.log-launch,
+.log-buttons,
+.log-row,
+.continue-actions,
+.year-caption,
+.log-result,
+.log-selected,
+.pick-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.nav-log,
+.log-launch,
+.pick-card,
+.diary-main select {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  color: var(--text);
+}
+.nav-log {
+  color: var(--gold-hi);
+  gap: 6px;
+  padding: 8px 12px;
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.home-page .home-heading {
+  margin-bottom: 24px;
+}
+.log-launch {
+  width: 100%;
+  padding: 16px 19px;
+  text-align: left;
+  color: var(--text-2);
+  font-size: var(--text-lg);
+  border-radius: var(--radius-lg);
+}
+.log-launch svg,
+.pick-card > svg {
+  color: var(--gold);
+}
+.log-launch kbd {
+  margin-left: auto;
+  padding: 0 9px;
+  border: 1px solid var(--line-bold);
+  border-radius: var(--radius-sm);
+}
+.log-launch:hover,
+.nav-log:hover,
+.pick-card:hover {
+  border-color: var(--gold);
+  background: var(--surface-2);
+}
+.continue-actions,
+.log-buttons {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.home-now-copy .continue-actions {
+  margin-top: auto;
+  padding-top: 10px;
+}
+.home-now-copy .continue-actions .home-link {
+  margin: 0;
+  min-height: 40px;
+  padding: 4px;
+}
+.year-caption {
+  justify-content: space-between;
+  margin-top: 13px;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  flex-wrap: wrap;
+}
+.pick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+  gap: 14px;
+}
+.pick-card {
+  padding: 16px;
+  text-align: left;
+  border-radius: var(--radius-lg);
+  gap: 16px;
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease);
+}
+.log-art {
+  display: block;
+  width: 44px;
+  height: 66px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-1);
+  overflow: hidden;
+}
+.pick-card .log-art,
+.log-selected .log-art {
+  width: 62px;
+  height: 93px;
+}
+.log-art .bs-cover,
+.log-art img,
+.log-art .bs-cover img {
+  display: block;
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+}
+.log-copy {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.log-copy strong,
+.diary-month {
+  font: var(--weight-medium) var(--text-xl)/1.2 var(--font-display);
+}
+.log-copy small,
+.log-result > span:not(.log-art, .log-copy),
+.diary-row time {
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  line-height: 1.4;
+}
+.pick-card .log-copy small:first-child,
+.log-result:hover strong {
+  color: var(--gold-hi);
+}
+
+.log-label {
+  color: var(--gold-pale);
+  font-weight: var(--weight-medium);
+  margin-bottom: 9px;
+  font-size: var(--text-sm);
+}
+.log-body .form-hint {
+  margin-top: 8px;
+}
+.log-results {
+  max-height: min(39vh, 355px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.log-result {
+  width: 100%;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 4px;
+}
+.log-result:hover {
+  background: var(--tint-1);
+}
+.log-result:focus-visible {
+  outline-offset: -3px;
+}
+.log-selected {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.log-selected .log-copy strong {
+  font-size: var(--text-2xl);
+}
+.log-fields {
+  display: grid;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.log-fields .home-link {
+  min-height: 36px;
+  justify-self: start;
+}
+.log-fields .log-row select {
+  flex: 0 0 38%;
+  width: 38%;
+}
+.log-fields .home-progress {
+  height: 6px;
+}
+.log-body .log-row input[type="number"] {
+  font-size: var(--text-xl);
+  font-variant-numeric: tabular-nums;
+}
+.log-body .score-row input[type="number"] {
+  text-align: center;
+  appearance: textfield;
+  font-size: var(--text-2xl);
+  padding-block: 5px;
+}
+.log-body .score-row input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.log-body .log-fields input[type="range"] {
+  padding: 0;
+  accent-color: var(--gold);
+  min-height: 32px;
+  cursor: pointer;
+}
+.log-body .log-fields summary {
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  cursor: pointer;
+  padding-block: 6px;
+}
+.log-compare,
+.log-conflict {
+  padding: 12px 15px;
+  border-radius: var(--radius-md);
+  color: var(--gold-pale);
+  border: 1px solid var(--gold-line);
+  background: var(--gold-tint-1);
+  overflow-wrap: anywhere;
+}
+.log-conflict p {
+  white-space: pre-wrap;
+}
+.log-body button:not(.home-link) {
+  min-height: 44px;
+}
+.log-body .log-buttons button {
+  flex: 1;
+  white-space: normal;
+}
+.undo-log {
+  font-weight: var(--weight-semibold);
+  color: var(--gold-hi);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  padding: 6px;
+}
+.app-shell .toast {
+  max-width: calc(100vw - 28px);
+  width: max-content;
+  white-space: normal;
+}
+.diary-main {
+  max-width: 1140px;
+}
+.diary-main select {
+  padding: 10px 13px;
+  font-size: var(--text-md);
+}
+.diary-main .diary-filters {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.diary-year {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  gap: 32px;
+  align-items: center;
+  padding: 28px;
+  margin: 20px 0 36px;
+  border: 1px solid var(--line-strong);
+  background: linear-gradient(120deg, var(--gold-tint-1), transparent 64%), var(--surface-1);
+  border-radius: var(--radius-lg);
+}
+.diary-summary h2 {
+  font-size: var(--text-3xl);
+  line-height: 1.2;
+  margin: 10px 0 12px;
+}
+.diary-summary p,
+.diary-empty {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+.diary-empty {
+  margin: 28px 0;
+}
+.diary-months {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: end;
+  gap: 3px;
+  font-size: var(--text-xs);
+  color: var(--text-2);
+}
+.diary-months div {
+  display: grid;
+  gap: 7px;
+  justify-items: center;
+}
+.diary-months i {
+  background: var(--gold);
+  width: 66%;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+.diary-month {
+  margin: 30px 0 8px;
+  color: var(--gold);
+}
+.diary-row time {
+  width: 50px;
+}
+.diary-row.log-result .diary-score {
+  font: var(--weight-medium) var(--text-2xl)/1 var(--font-display);
+  color: var(--gold-hi);
+}
+.diary-score small {
+  font: var(--text-xs) var(--font-ui);
+  color: var(--text-3);
+}
+@media (max-width: 1120px) {
+  .bookshelf-page .bs-header-inner {
+    gap: 14px;
+  }
+  .bs-header .bs-topnav {
+    gap: 16px;
+  }
+}
+@media (min-width: 701px) and (max-width: 940px) {
+  .bookshelf-page .bs-header-inner {
+    flex-wrap: wrap;
+    padding: 12px 22px 0;
+    gap: 8px;
+  }
+  .bookshelf-page .bs-header {
+    height: auto;
+  }
+  .bs-header .bs-topnav {
+    order: 3;
+    width: 100%;
+    height: 42px;
+    justify-content: space-evenly;
+  }
+  .nav-log {
+    margin-left: auto;
+  }
+}
+@media (max-width: 800px) {
+  .diary-year {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}
+@media (max-width: 700px) {
+  .nav-log,
+  .log-launch kbd,
+  .diary-score small {
+    display: none;
+  }
+  .bs-header .bs-tabbar .mobile-log {
+    color: var(--gold-hi);
+    background: var(--gold-tint-1);
+  }
+  .bs-header .bs-tabbar :is(a, button) {
+    justify-content: center;
+    min-height: 44px;
+  }
+  .app-shell .toast {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+  .home-heading .home-actions .ov-secondary {
+    min-height: 42px;
+  }
+  .home-page .home-heading {
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .log-launch {
+    padding: 14px 12px;
+  }
+  .diary-main .diary-filters select {
+    font-size: var(--text-sm);
+    padding: 10px 7px;
+  }
+  .diary-year {
+    padding: 16px 12px;
+  }
+  .diary-months {
+    gap: 1px;
+    font-size: 11px;
+  }
+  .log-body .log-fields input:not([type="checkbox"]),
+  .log-body .log-fields select,
+  .log-body .log-query input[type="search"] {
+    font-size: var(--text-lg);
+  }
+  .modal:has(.log-body) {
+    margin: auto auto 0;
+    width: 100%;
+    max-width: none;
+    max-height: 94dvh;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+@media (max-width: 370px) {
+  .diary-months {
+    font-size: 10px;
+  }
+  .diary-row time {
+    width: 35px;
+  }
+  .log-body .log-row {
+    gap: 6px;
+  }
+  .bookshelf-page .bs-header-inner .bs-brand .brand-emblem {
+    display: none;
+  }
+}

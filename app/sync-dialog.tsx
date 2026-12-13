@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { ArrowUpRight, Check, Download, RefreshCw, Upload } from "lucide-react";
 import type { Media } from "../lib/media";
+import { statusNames } from "../lib/media";
 import { localToday } from "../lib/calendar-date.mjs";
 import { critickerExport, goodreadsExport } from "../lib/service-exports";
 import {
@@ -80,6 +81,15 @@ export default function SyncDialog({ items, demo, onClose, onUpdate, onNotice }:
   );
   const [showAll, setShowAll] = useState(false);
 
+  function displayChange(item: Media) {
+    const rating = shown(serviceValue(item, service), service);
+    return service === "goodreads"
+      ? [statusNames[item.status], item.status === "finished" && item.completedAt, rating]
+          .filter(Boolean)
+          .join(" · ")
+      : rating;
+  }
+
   function switchTo(next: Service) {
     setService(next);
     setPlan(null);
@@ -94,7 +104,8 @@ export default function SyncDialog({ items, demo, onClose, onUpdate, onNotice }:
     setPlan(null);
     setChoices({});
     try {
-      const { incoming } = readServiceExport(await file.text(), service);
+      const { incoming, errors } = readServiceExport(await file.text(), service);
+      if (errors.length) throw new Error(errors.slice(0, 3).join(" · "));
       if (!incoming.length)
         throw new Error(
           `No ${name} titles were found in that file. Check it is the ${name} export.`,
@@ -142,6 +153,7 @@ export default function SyncDialog({ items, demo, onClose, onUpdate, onNotice }:
           .join(" · ") || `In step with ${name}`,
       );
       setPlan(null);
+      setDownloaded(false);
       setChoices({});
     });
 
@@ -164,7 +176,10 @@ export default function SyncDialog({ items, demo, onClose, onUpdate, onNotice }:
   const markDone = (list: Media[], what: string) =>
     run(async () => {
       const ids = new Set(list.map((item) => item.id));
-      await onUpdate((current) => markSent(current, ids, service, localToday()), `Sync to ${name}`);
+      await onUpdate(
+        (current) => markSent(current, ids, service, localToday(), list),
+        `Sync to ${name}`,
+      );
       onNotice(what);
       setDownloaded(false);
     });
@@ -177,7 +192,7 @@ export default function SyncDialog({ items, demo, onClose, onUpdate, onNotice }:
     : 0;
 
   return (
-    <Modal title="Sync ratings" wide onClose={() => !busy && onClose()}>
+    <Modal title="Sync your library" wide onClose={() => !busy && onClose()}>
       <div className="editor-body sync-body">
         <p className="body-copy">
           Goodreads and Criticker don't let other apps change your ratings, so syncing works with
@@ -304,7 +319,7 @@ export default function SyncDialog({ items, demo, onClose, onUpdate, onNotice }:
           </h3>
           {files.included.length + byHand.length === 0 ? (
             <p className="form-hint sync-done">
-              <RefreshCw size={13} /> Nothing to send: {name} has everything you've changed.
+              <RefreshCw size={13} /> No tracked changes to send to {name}.
             </p>
           ) : (
             <>
@@ -318,7 +333,7 @@ export default function SyncDialog({ items, demo, onClose, onUpdate, onNotice }:
                   <ul className="sync-preview">
                     {files.included.slice(0, 6).map((item) => (
                       <li key={item.id}>
-                        {item.title} <span>{shown(serviceValue(item, service), service)}</span>
+                        {item.title} <span>{displayChange(item)}</span>
                       </li>
                     ))}
                     {files.included.length > 6 && (
@@ -349,6 +364,7 @@ export default function SyncDialog({ items, demo, onClose, onUpdate, onNotice }:
               )}
               {byHand.length > 0 && (
                 <div className="sync-by-hand">
+                  <strong>{byHand.length} to update manually</strong>
                   <p className="form-hint">
                     {service === "criticker"
                       ? "Criticker's importer skips titles it already has, so update these there by hand:"
@@ -364,7 +380,7 @@ export default function SyncDialog({ items, demo, onClose, onUpdate, onNotice }:
                         ) : (
                           item.title
                         )}{" "}
-                        <span>→ {shown(serviceValue(item, service), service)}</span>
+                        <span>→ {displayChange(item)}</span>
                       </li>
                     ))}
                     {byHand.length > 8 && !showAll && (

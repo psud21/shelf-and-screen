@@ -1,3 +1,4 @@
+import { tvGalleryRows } from "../lib/tv-gallery.mjs";
 import assert from "node:assert/strict";
 import {
   groupTV,
@@ -64,19 +65,19 @@ assert.deepEqual(
 );
 assert.equal(tvGuideRows(library, { query: "finale" })[0].seasons.length, 4);
 assert.deepEqual(
-  tvGuideRows(library, { query: "Season 3" }).map((g) => g.title),
+  tvGalleryRows(library, { sort: "title", query: "Season 3" }).map((g) => g.title),
   ["A Show", "D Show"],
 );
 assert.deepEqual(
-  tvGuideRows(library, { sort: "score" }).map((g) => g.title),
+  tvGalleryRows(library, { sort: "score" }).map((g) => g.title),
   ["A Show", "D Show", "B Show", "C Show"],
 );
 assert.deepEqual(
-  tvGuideRows(library, { status: "unrated" }).map((g) => g.title),
+  tvGalleryRows(library, { status: "unrated", sort: "title" }).map((g) => g.title),
   ["B Show", "C Show"],
 );
 assert.deepEqual(
-  tvGuideRows(library, { status: "upcoming", sort: "release" }).map((g) => g.title),
+  tvGalleryRows(library, { status: "upcoming", sort: "release" }).map((g) => g.title),
   ["D Show", "C Show"],
 );
 assert.equal(tvReleases(groups.find((g) => g.title === "C Show"))[0].nextReleaseDate, undefined);

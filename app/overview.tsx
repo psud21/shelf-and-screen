@@ -25,7 +25,7 @@ import { finishedOn, seriesLabel, statusNames, typeNames, type Media } from "../
 import { groupTV } from "../lib/tv-guide.mjs";
 import { overviewRows } from "../lib/overview.mjs";
 import "./overview.css";
-import { ConnectButton, StorageLabel } from "./hub-context";
+import { ConnectButton, StorageLabel, useHub } from "./hub-context";
 import { RowPlaceholders } from "./placeholders";
 
 type Sort = "title" | "kind" | "score" | "completedAt";
@@ -56,6 +56,7 @@ function dateLabel(date: string) {
 }
 
 export default function Overview(props: Props) {
+  const { log, locked: logLocked } = useHub();
   const [query, setQuery] = useState(""),
     [kind, setKind] = useState("all"),
     [status, setStatus] = useState("all"),
@@ -347,7 +348,8 @@ export default function Overview(props: Props) {
                         <button
                           className={`ov-score ${item.score === null ? "is-unrated" : ""}`}
                           aria-label={`Edit rating for ${item.title}`}
-                          onClick={() => props.onEdit(item)}
+                          disabled={logLocked}
+                          onClick={() => log(item, "rate")}
                         >
                           {item.score === null ? (
                             "Unrated"

@@ -1,21 +1,8 @@
 import MediaNavigation from "./media-navigation";
 
 import { useMemo, useState } from "react";
-import {
-  ArrowUp,
-  ArrowUpRight,
-  Bookmark,
-  CalendarDays,
-  ChevronDown,
-  Download,
-  Pencil,
-  Plus,
-  Search,
-  Tv,
-  Upload,
-  X,
-} from "lucide-react";
-import { blankMedia, statusNames, type Media } from "../lib/media";
+import { ArrowUp, ArrowUpRight, CalendarDays, ChevronDown, Pencil, Plus, Tv } from "lucide-react";
+import { blankMedia, type Media } from "../lib/media";
 import { groupTV, tvReleases, type TVGroup } from "../lib/tv-guide.mjs";
 import { tvGalleryRows, tvGroupYear, tvPosterFor } from "../lib/tv-gallery.mjs";
 import MovieDetail from "./movie-detail";
@@ -23,7 +10,8 @@ import EpisodeTracker from "./episode-tracker";
 import "./movie-gallery.css";
 import "./tv-gallery.css";
 import { ConnectButton, StorageLabel } from "./hub-context";
-import GeneratedCover from "./generated-cover";
+import MediaThumbnail from "./media-thumbnail";
+import { GalleryActions, GalleryControls, PosterCard } from "./gallery";
 import { PosterPlaceholders } from "./placeholders";
 
 type Props = {
@@ -53,17 +41,6 @@ function showItem(group: TVGroup): Media {
     status: latest?.status || "planned",
     platform: latest?.platform || "",
   };
-}
-function PosterImage({ group }: { group: TVGroup }) {
-  const src = tvPosterFor(group),
-    [failed, setFailed] = useState("");
-  return src && failed !== src ? (
-    <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(src)} />
-  ) : (
-    <GeneratedCover
-      item={{ title: group.title, creator: "", kind: "tv", year: tvGroupYear(group) }}
-    />
-  );
 }
 function dateLabel(date?: string) {
   return date && /^\d{4}-\d{2}-\d{2}$/.test(date)
@@ -267,30 +244,7 @@ export default function TVGallery(props: Props) {
               )}
             </p>
           </div>
-          <div className="mg-actions">
-            <button
-              className="bs-icon"
-              disabled={props.loading || !!props.error}
-              onClick={props.onImport}
-              aria-label="Import library"
-              title="Import library"
-            >
-              <Upload size={17} />
-            </button>
-            <button
-              className="bs-icon"
-              disabled={props.loading || !!props.error}
-              onClick={props.onExport}
-              aria-label="Export library"
-              title="Export library"
-            >
-              <Download size={17} />
-            </button>
-            <button className="bs-add" onClick={addShow} disabled={locked}>
-              <Plus size={16} />
-              Add show
-            </button>
-          </div>
+          <GalleryActions {...props} onAdd={addShow} tv={true} />{" "}
         </div>
         {props.demo && !props.loading && (
           <div className="mg-sample">
@@ -309,54 +263,7 @@ export default function TVGallery(props: Props) {
           </div>
         )}
         <div className="mg-toolbar">
-          <div className="mg-controls">
-            <label className="mg-search">
-              <Search size={17} />
-              <input
-                aria-label="Search TV shows"
-                value={query}
-                placeholder="Find a show, creator, or note…"
-                onChange={(event) => setQuery(event.target.value)}
-              />
-              {query && (
-                <button aria-label="Clear TV search" onClick={() => setQuery("")}>
-                  <X size={16} />
-                </button>
-              )}
-            </label>
-            <label>
-              <span className="sr-only">TV status</span>
-              <select
-                aria-label="Filter TV shows"
-                value={status}
-                onChange={(event) => setStatus(event.target.value)}
-              >
-                <option value="all">All shows</option>
-                <option value="planned">Up next</option>
-                <option value="finished">Watched</option>
-                <option value="progress">Watching</option>
-                <option value="paused">On hold</option>
-                <option value="dropped">Stopped</option>
-                <option value="unrated">Unrated</option>
-                <option value="upcoming">Tracked releases</option>
-              </select>
-            </label>
-            <label>
-              <span className="sr-only">Sort TV shows</span>
-              <select
-                aria-label="Sort TV shows"
-                value={sort}
-                onChange={(event) => setSort(event.target.value)}
-              >
-                <option value="score">Highest rated</option>
-                <option value="year">Newest releases</option>
-                <option value="oldest">Oldest releases</option>
-                <option value="title">Title A–Z</option>
-                <option value="recent">Recently added</option>
-                <option value="release">Next release date</option>
-              </select>
-            </label>
-          </div>
+          <GalleryControls tv={true} {...{ query, setQuery, status, setStatus, sort, setSort }} />
           <div className="mg-results">
             <span aria-live="polite">
               {props.loading
@@ -410,41 +317,7 @@ export default function TVGallery(props: Props) {
             rows.map((group) => {
               const item = shows.find((show) => show.group.key === group.key)!.item;
               return (
-                <button
-                  className="mg-card"
-                  data-media-id={group.series[0]?.id || group.entries[0].id}
-                  key={group.key}
-                  onClick={() => open(group)}
-                  aria-haspopup="dialog"
-                  aria-label={`View ${group.title}`}
-                  title={group.title}
-                >
-                  <span className="mg-poster">
-                    <PosterImage group={group} />
-                    {item.priority && (
-                      <span className="mg-priority" title="Top of my list">
-                        <Bookmark size={13} fill="currentColor" />
-                      </span>
-                    )}
-                    <span className={`mg-rating ${item.score === null ? "mg-unrated" : ""}`}>
-                      {item.score === null ? (
-                        "Unrated"
-                      ) : (
-                        <>
-                          {item.score}
-                          <small>/100</small>
-                        </>
-                      )}
-                    </span>
-                    <span className="mg-edit-hint">View show & notes</span>
-                  </span>
-                  <span className="mg-title">{group.title}</span>
-                  <span className="mg-meta">
-                    {tvGroupYear(group) || "Year unknown"}
-                    <span>·</span>
-                    {item.status === "finished" ? "Watched" : statusNames[item.status]}
-                  </span>
-                </button>
+                <PosterCard key={group.key} item={item} group={group} open={() => open(group)} />
               );
             })
           )}
@@ -469,13 +342,11 @@ export default function TVGallery(props: Props) {
       {selected && (
         <MovieDetail
           item={selected.item}
-          poster={<PosterImage group={selected.group} />}
+          poster={<MediaThumbnail item={selected.item} group={selected.group} />}
           artwork={tvPosterFor(selected.group)}
-          demo={props.demo}
           externalBusy={trackerBusy}
           onClose={() => setSelectedEntryId(null)}
           onEdit={() => edit(selected.item)}
-          onSave={props.onSave}
           onPrevious={selectedIndex > 0 ? () => open(rows[selectedIndex - 1]) : undefined}
           onNext={
             selectedIndex >= 0 && selectedIndex + 1 < rows.length

@@ -2,6 +2,7 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { BookOpen, CalendarDays, Pencil, Tablet } from "lucide-react";
 import { seriesLabel, statusNames, yearLabel, type Media } from "../lib/media";
 import { getPageCount, spineAppearance } from "../lib/bookshelf.mjs";
+import { useHub } from "./hub-context";
 import StoryDialog from "./story-dialog";
 import StoryText from "./story-text";
 import "./book-reveal.css";
@@ -20,6 +21,7 @@ export default function BookReveal({
   onClose: () => void;
   onEdit: () => void;
 }) {
+  const { log, locked } = useHub();
   const object = useRef<HTMLDivElement>(null),
     art = spineAppearance(book),
     pages = getPageCount(book);
@@ -117,9 +119,31 @@ export default function BookReveal({
               </span>
             </p>
           )}
-          <button className="story-action is-primary" onClick={onEdit}>
+          <div className="continue-actions">
+            <button
+              disabled={locked}
+              className="story-action is-primary"
+              onClick={() => {
+                onClose();
+                log(book, book.status === "finished" ? "rate" : "progress");
+              }}
+            >
+              {book.status === "finished" ? "Rate & review" : "Update page"}
+            </button>
+            <button
+              disabled={locked}
+              className="story-action"
+              onClick={() => {
+                onClose();
+                log(book, book.status === "finished" ? "repeat" : "finish");
+              }}
+            >
+              {book.status === "finished" ? "Log reread" : "Finish & rate"}
+            </button>
+          </div>
+          <button className="story-action" onClick={onEdit}>
             <Pencil size={14} />
-            Update rating & notes
+            Edit all details
           </button>
         </div>
       </div>

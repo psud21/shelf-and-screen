@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
-import { blankMedia, sameMedia, type Media } from "../lib/media";
-import { importItems, removeItem as removeFrom, saveItem as saveInto } from "../lib/library";
+import { blankMedia, type Media } from "../lib/media";
+import { importItems } from "../lib/library";
+import { saveEdit, undoEdit, checkedRemove, EditConflict, type LogMode } from "../lib/activity";
+import QuickLog from "./quick-log";
+import Diary from "./diary";
+import { sections } from "./media-navigation";
 import {
   createStore,
   deviceStorage,
@@ -9,9 +13,10 @@ import {
   readConnection,
   writeConnection,
   type Connection,
+  type LibraryStore,
 } from "../lib/storage";
 import { demoItems } from "../lib/demo";
-import { localToday } from "../lib/calendar-date.mjs";
+
 import Bookshelf from "./bookshelf";
 import ConnectionDialog from "./connection-dialog";
 import ExportPanel from "./export-panel";
@@ -26,35 +31,23 @@ import Home from "./home";
 import SyncDialog from "./sync-dialog";
 import TVGallery from "./tv-gallery";
 import "./collection.css";
+import "./logging.css";
 
 type View = "all" | "planned" | "progress" | "finished" | "paused" | "kindle";
 type Editing = { item: Media; session: number; identifier: boolean; recommendation: boolean };
 
 const STARTED_KEY = "shelf-screen-started";
-const sectionForHash: Record<string, string> = {
-  "#home": "home",
-  "#overview": "all",
-  "#books": "book",
-  "#movies": "movie",
-  "#tv": "tv",
-  "#queue": "queue",
-};
-const hashForSection: Record<string, string> = {
-  home: "home",
-  all: "overview",
-  book: "books",
-  movie: "movies",
-  tv: "tv",
-  queue: "queue",
-};
-
+const sectionForHash = new Map(sections.map((s) => ["#" + s.hash, s.id]));
+const hashForSection = new Map(sections.map((s) => [s.id, s.hash]));
+type Collision = { conflict: EditConflict; draft: Media; resolve: (ok: boolean) => void };
 export default function Hub() {
   const storage = useMemo(deviceStorage, []);
   const [connection, setConnection] = useState<Connection | null>(() => readConnection(storage));
-  const store = useMemo(
-    () => (connection ? createStore(connection, storage) : null),
-    [connection, storage],
-  );
+  const [store, setStore] = useState(() => (connection ? createStore(connection, storage) : null));
+  const alreadyLoaded = useRef<LibraryStore | null>(null);
+  const [quick, setQuick] = useState<{ item?: Media; mode?: LogMode } | null>(null);
+  const [collision, setCollision] = useState<Collision | null>(null);
+  const [undo, setUndo] = useState<{ saved: Media; prior?: Media } | null>(null);
   const [real, setReal] = useState<Media[]>([]),
     [samples, setSamples] = useState(demoItems),
     [demo, setDemo] = useState(true),
@@ -78,9 +71,15 @@ export default function Hub() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(""), 4500);
+    const timer = setTimeout(
+      () => {
+        setToast("");
+        setUndo(null);
+      },
+      undo ? 8500 : 4500,
+    );
     return () => clearTimeout(timer);
-  }, [toast]);
+  }, [toast, undo]);
 
   async function load() {
     const run = ++loadRun.current;
@@ -115,6 +114,10 @@ export default function Hub() {
     }
   }
   useEffect(() => {
+    if (store && store === alreadyLoaded.current) {
+      alreadyLoaded.current = null;
+      return;
+    }
     load();
     // Reload only when the place the library is kept changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -122,7 +125,7 @@ export default function Hub() {
 
   useEffect(() => {
     const readSection = () => {
-      setKind(sectionForHash[window.location.hash] || "home");
+      setKind(sectionForHash.get(window.location.hash) || "home");
       setView("all");
       setQuery("");
     };
@@ -139,7 +142,7 @@ export default function Hub() {
     setKind(next);
     setView("all");
     setQuery("");
-    const hash = `#${hashForSection[next] || "home"}`;
+    const hash = `#${hashForSection.get(next) || "home"}`;
     if (window.location.hash !== hash) window.history.pushState(null, "", hash);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -155,36 +158,54 @@ export default function Hub() {
   }
 
   /** Save one title to wherever the open library is kept, and return the stored copy. */
-  async function persistItem(item: Media): Promise<Media> {
-    if (demo) {
-      if (samples.some((sample) => sample.id !== item.id && sameMedia(sample, item)))
-        throw new Error("This title already exists in the sample library.");
-      setSamples((previous) =>
-        previous.some((sample) => sample.id === item.id)
-          ? previous.map((sample) => (sample.id === item.id ? item : sample))
-          : [item, ...previous],
-      );
-      return item;
+  async function persistItem(item: Media, repeatDate?: string, quickSave = false): Promise<Media> {
+    const before = items.find((i) => i.id === item.id);
+    if (!demo && (!store || loadError))
+      throw new Error("Reload your library before making changes.");
+    const now = new Date();
+    let prior: Media | undefined, approved: Media | undefined;
+    const change = (list: Media[]) => {
+      prior = list.find((i) => i.id === item.id);
+      return saveEdit(list, before, item, now, repeatDate, approved);
+    };
+    setUndo(null);
+    for (;;) {
+      try {
+        const saved = demo
+          ? change(samples)
+          : await store!.update(change, "Save “" + item.title + "”");
+        if (demo) setSamples(saved);
+        else setReal(saved);
+        const stored = saved.find((entry) => entry.id === item.id)!;
+        if (quickSave && stored !== prior) setUndo({ saved: stored, prior });
+        return stored;
+      } catch (cause) {
+        if (!(cause instanceof EditConflict)) throw cause;
+        const accepted = await new Promise<boolean>((resolve) =>
+          setCollision({ conflict: cause, draft: item, resolve }),
+        );
+        setCollision(null);
+        if (!accepted) throw new Error("No changes saved. Your draft is still open for review.");
+        approved = cause.current;
+      }
     }
-    if (!store) throw new Error("Connect your library before making changes.");
-    if (loadError) throw new Error("Reload your library before making changes.");
-    const saved = await store.update((list) => saveInto(list, item), `Save “${item.title}”`);
-    setReal(saved);
-    const stored = saved.find((entry) => entry.id === item.id);
-    if (!stored) throw new Error("Saved entry could not be found. Please reload your library.");
-    return stored;
   }
 
-  async function saveFromEditor(draft: Media) {
-    const before = items.find((item) => item.id === draft.id);
-    // Finishing a title stamps today's date unless one was entered.
-    let item =
-      draft.status === "finished" && before?.status !== "finished"
-        ? { ...draft, completedAt: draft.completedAt || localToday() }
-        : draft;
-    // A changed rating is dated, so a later sync can tell which side changed last.
-    if (item.score !== null && item.score !== (before?.score ?? null))
-      item = { ...item, ratedAt: localToday() };
+  async function undoLast() {
+    if (!undo || busy) return;
+    setBusy(true);
+    setUndo(null);
+    try {
+      await updateLibrary((list) => undoEdit(list, undo.saved, undo.prior), "Undo last log");
+      setToast("Update undone");
+    } catch (cause) {
+      setToast((cause as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveFromEditor(item: Media) {
     setBusy(true);
     setFormError("");
     try {
@@ -201,12 +222,18 @@ export default function Hub() {
   async function removeEdited() {
     if (!editing) return;
     const { id, title } = editing.item;
+    setUndo(null);
     setBusy(true);
     try {
       if (demo) setSamples((previous) => previous.filter((sample) => sample.id !== id));
       else {
         if (!store || loadError) throw new Error("Reload your library before making changes.");
-        setReal(await store.update((list) => removeFrom(list, id), `Remove “${title}”`));
+        setReal(
+          await store.update(
+            (list) => checkedRemove(list, items.find((i) => i.id === id) ?? editing.item),
+            `Remove “${title}”`,
+          ),
+        );
       }
       setEditing(null);
       setToast("Title removed");
@@ -219,8 +246,9 @@ export default function Hub() {
 
   /** Save a change across the whole library in one step (used by Sync). */
   async function updateLibrary(change: (list: Media[]) => Media[], summary: string) {
+    setUndo(null);
     if (demo) {
-      setSamples((previous) => change(previous));
+      setSamples(change(samples));
       return;
     }
     if (!store || loadError) throw new Error("Reload your library before syncing.");
@@ -228,6 +256,7 @@ export default function Hub() {
   }
 
   async function importTitles(incoming: Media[]) {
+    setUndo(null);
     if (demo) {
       setSamples((previous) => [...previous, ...incoming]);
       setToast(`${incoming.length} titles added to the sample library`);
@@ -247,16 +276,28 @@ export default function Hub() {
     setToast(`${added} ${added === 1 ? "title" : "titles"} imported to your library`);
   }
 
+  function showSample() {
+    setUndo(null);
+    setToast("");
+    setDemo(true);
+  }
   function startLibrary() {
+    setUndo(null);
     storage.setItem(STARTED_KEY, "1");
     setDemo(false);
     navigateSection("home");
     setToast("Your library is ready. Add a title or import a list.");
   }
 
-  function connectTo(next: Connection, loaded: Media[]) {
+  function connectTo(next: Connection, loaded: Media[], loadedStore: LibraryStore) {
     writeConnection(storage, next);
     storage.setItem(STARTED_KEY, "1");
+    ++loadRun.current;
+    alreadyLoaded.current = loadedStore;
+    setLoading(false);
+    setLoadError("");
+    setStore(loadedStore);
+    setUndo(null);
     setConnection(next);
     setReal(loaded);
     setDemo(false);
@@ -270,17 +311,43 @@ export default function Hub() {
 
   function disconnect() {
     writeConnection(storage, null);
+    setStore(null);
+    setUndo(null);
     setConnection(null);
     setStorageOpen(false);
     setToast("Disconnected. Your saved library was not changed.");
   }
 
+  const locked = loading || !!loadError || busy;
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (
+        e.key !== "/" ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        locked ||
+        document.querySelector("dialog[open]") ||
+        (e.target instanceof HTMLElement &&
+          (e.target.isContentEditable || e.target.closest("textarea,input,select")))
+      )
+        return;
+      e.preventDefault();
+      setQuick({});
+    }
+    document.addEventListener("keydown", shortcut);
+    return () => document.removeEventListener("keydown", shortcut);
+  }, [locked]);
   const hub = useMemo(
     () => ({
       storage: connection?.mode ?? ("none" as const),
       openStorage: () => setStorageOpen(true),
+      locked,
+      log: (item?: Media, mode?: LogMode) => {
+        if (!locked) setQuick({ item, mode });
+      },
     }),
-    [connection],
+    [connection, locked],
   );
   const shared = {
     loading,
@@ -303,10 +370,16 @@ export default function Hub() {
             {...shared}
             items={items}
             onEdit={openEditor}
-            onSave={persistItem}
+            onSave={async (item) => {
+              const saved = await persistItem(item, undefined, true);
+              setToast(demo ? "Updated in the sample library" : "Episode logged");
+              return saved;
+            }}
             onImport={openImport}
-            onSample={() => setDemo(true)}
+            onSample={showSample}
           />
+        ) : kind === "diary" ? (
+          <Diary {...shared} items={items} onEdit={openEditor} />
         ) : kind === "queue" ? (
           <Queue
             {...shared}
@@ -325,16 +398,10 @@ export default function Hub() {
             onShelf={setView}
             onEdit={openEditor}
             onImport={openImport}
-            onSample={() => setDemo(true)}
+            onSample={showSample}
           />
         ) : kind === "movie" ? (
-          <MovieGallery
-            {...shared}
-            items={items}
-            onEdit={openEditor}
-            onSave={persistItem}
-            onImport={openImport}
-          />
+          <MovieGallery {...shared} items={items} onEdit={openEditor} onImport={openImport} />
         ) : kind === "tv" ? (
           <TVGallery
             {...shared}
@@ -349,7 +416,25 @@ export default function Hub() {
             items={items}
             onEdit={openEditor}
             onImport={openImport}
-            onSample={() => setDemo(true)}
+            onSample={showSample}
+          />
+        )}
+        {quick && (
+          <QuickLog
+            items={items}
+            initial={quick.item}
+            mode={quick.mode}
+            demo={demo}
+            onClose={() => setQuick(null)}
+            onEdit={(item) => {
+              setQuick(null);
+              openEditor(item);
+            }}
+            onSave={async (item, repeatDate) => {
+              await persistItem(item, repeatDate, true);
+              setQuick(null);
+              setToast(demo ? "Updated in the sample library" : "Saved to your library");
+            }}
           />
         )}
         {editing && (
@@ -413,10 +498,39 @@ export default function Hub() {
             onDisconnect={disconnect}
           />
         )}
+        {collision && (
+          <Modal title="This title changed elsewhere" onClose={() => collision.resolve(false)}>
+            <div className="editor-body">
+              <p>
+                Compare these changes to {collision.draft.title}. Other saved fields will be kept.
+              </p>
+              {collision.conflict.fields.map((key) => (
+                <div className="log-conflict" key={key}>
+                  <strong>{key}</strong>
+                  <p>Saved · {JSON.stringify(collision.conflict.current[key]) ?? "Empty"}</p>
+                  <p>Yours · {JSON.stringify(collision.draft[key]) ?? "Empty"}</p>
+                </div>
+              ))}
+            </div>
+            <div className="modal-actions">
+              <button className="secondary" onClick={() => collision.resolve(false)}>
+                Cancel save
+              </button>
+              <button className="primary" onClick={() => collision.resolve(true)}>
+                Use my changes
+              </button>
+            </div>
+          </Modal>
+        )}
         {toast && (
           <div className="toast" role="status">
             <CheckCircle2 size={17} />
-            {toast}
+            {toast}{" "}
+            {undo && (
+              <button className="undo-log" disabled={busy} onClick={undoLast}>
+                Undo
+              </button>
+            )}
           </div>
         )}
       </div>

@@ -59,7 +59,7 @@ assert.deepEqual(
 );
 assert.equal(upNext(queued, 2).length, 2);
 
-// Finished: completion date, else rating date; undated titles are left out.
+// Finished: confirmed completion date only; undated titles are left out.
 const films = [
   make({
     kind: "movie",
@@ -102,11 +102,11 @@ const films = [
     completedAt: "2026-04-01",
   }),
 ];
-assert.equal(finishedOn(films[0]), "2026-03-01");
+assert.equal(finishedOn(films[0]), "");
 assert.equal(finishedOn(make({ completedAt: "soon" })), "");
 assert.deepEqual(
   recentlyFinished(films).map((item) => item.title),
-  ["Watched", "Show", "Show - Season 1", "Rated only", "New book", "Old book"],
+  ["Watched", "Show", "Show - Season 1", "New book", "Old book"],
 );
 
 // Favourites: highest first, ties by most recent; seasons are left to their show.
@@ -125,11 +125,13 @@ assert.deepEqual(
 assert.deepEqual(yearStats(films, "2026"), {
   year: "2026",
   books: 1,
-  films: 2,
-  shows: 2,
+  films: 1,
+  shows: 1,
+  seasons: 1,
+  ratingsOnly: 1,
   pages: 250,
   minutes: 120,
-  average: 91,
+  average: 90,
 });
 assert.equal(yearStats(films, "2027").year, "2026");
 assert.equal(yearStats(films, "2025").books, 1);

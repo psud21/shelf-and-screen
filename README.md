@@ -8,15 +8,35 @@ repository or in your browser.
 
 ## What it does
 
-- A home screen: what you're reading and watching now, the year in numbers,
-  the front of your queue, releases you're waiting for, recent finishes and
-  your highest-rated titles.
+- Home with one-step page and episode updates, personalized queue picks, upcoming
+  releases, recent finishes and your highest-rated titles.
+- A shared **Log** action and a **Diary** with monthly activity across formats.
 - Bookshelves with spines sized by page count, plus movie and TV poster galleries.
 - One overall score per show, optional season history, and an episode tracker.
 - A queue of recommendations, with who recommended each title and why.
 - A searchable, sortable overview of everything.
 - Imports from Goodreads, Criticker, and any CSV or TSV with column matching.
 - Exports for Goodreads and Criticker, a spreadsheet CSV, and a full JSON backup.
+
+## Logging a title
+
+Choose **Log** or press `/` outside an input to search your library. Select a
+book to record your page or percent, or choose **Finish & rate**. For a film,
+select the title, enter a score and save. A blank score leaves it unrated.
+Zero is a valid score. You can also start a title or save a new one for later.
+
+Search is local until you choose an online catalog. **Books** sends your query
+to Open Library. **Movies & TV** uses Wikidata, or TMDB when you have set a key.
+Selecting an online result can fetch identifiers for the edition or screen title.
+Check the edition and page count in the editor. Artwork requests go directly to
+the image host. If a lookup fails, you can add the title manually.
+
+Quick log saves offer a short **Undo** window. The diary keeps dated progress,
+finishes, rating changes, rereads and rewatches. Use **Log reread** or **Log
+rewatch** to keep the first finish date. Rating-only dates do not count toward
+monthly or annual finishes. Older libraries can be opened without conversion.
+New entries can include `activityAt` and `diary`. Use the full JSON backup to
+preserve this history.
 
 ## Where the library is kept
 
@@ -37,13 +57,14 @@ The token is stored only in the browser you paste it into, and is sent only to
 `api.github.com`. Treat it like a password: use a token restricted to the one
 repository, and revoke it on GitHub if a device is lost.
 
-If two devices save at the same time, the second save is re-applied on top of the
-first instead of overwriting it. When GitHub cannot be reached, the page shows the
-last copy it loaded and pauses changes until it reconnects.
+If two devices edit different fields, the app merges the changes when it
+retries the save. For conflicting edits to the same field you can compare both
+values before choosing. Undo and delete stop if the title has changed. If
+GitHub cannot be reached, the app can show the last copy it loaded and pauses
+changes until it reconnects.
 
-**This browser only.** The library is stored in the browser's own storage. Nothing
-leaves the device, other devices do not see it, and clearing the browser's site
-data erases it. Download a full backup from Export regularly if you use this.
+**This browser only.** The library stays in this browser. Clearing site data
+erases it. Download a full backup regularly from **Home → Library tools → Export**.
 
 ## The library file
 
@@ -122,20 +143,17 @@ ISBN13, My Rating, Date Read, Date Added, Bookshelves, Exclusive Shelf`, plus
 
 ## Syncing with Goodreads and Criticker
 
-Neither service lets other apps change your ratings (Goodreads stopped issuing API
-keys in 2020; Criticker has no public API), so **Sync** (on Home and All titles)
-works through their files, in two steps per service:
+Open **Home → Library tools → Sync** or use **Sync** in All titles.
+Transfers use files and require your review.
 
-1. **Bring in their changes.** Upload the service's export. Each title remembers
-   what the service held at the last sync, so the app can tell which side changed:
-   changed only there → take theirs; changed only here → keep yours; changed on
-   both → Criticker's rating dates pick the newer, otherwise yours is kept until you
-   choose. You review every difference before anything is saved, and titles only on
-   the service can be added.
-2. **Send your changes.** Only ratings that changed since the last sync go in the
-   file. Import it on the service, then mark it as sent. Goodreads can only import
-   books with an ISBN and Criticker skips titles it already has; those are listed
-   with links to update by hand.
+1. **Bring in ratings.** Open an export from the service. Review the differences
+   and choose which score to keep. If both sides changed, the app suggests the
+   more recent rating when both dates are known. You can add missing titles.
+2. **Send your changes.** Review new or changed ratings, plus Goodreads shelf and
+   finish-date changes. Your original score stays on the 0–100 scale. Download
+   the file, import it on the service and then mark the transfer complete.
+   Books missing an ISBN and existing Criticker ratings appear separately for
+   manual updates. A download alone never marks a change as sent.
 
 Titles imported from Goodreads or Criticker before syncing existed start from the
 rating they were imported with. Changing a rating in the app records the date, so
