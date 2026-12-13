@@ -15,9 +15,13 @@ export default function Modal({
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const old = document.activeElement as HTMLElement;
-    ref.current?.showModal();
+    const dialog = ref.current;
+    dialog?.showModal();
+    const initial = dialog?.querySelector<HTMLInputElement>("[data-log-focus]");
+    initial?.focus({ preventScroll: true });
+    initial?.select();
     return () => {
-      ref.current?.close();
+      dialog?.close();
       if (old?.isConnected) old.focus({ preventScroll: true });
     };
   }, []);

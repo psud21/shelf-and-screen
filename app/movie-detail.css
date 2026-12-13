@@ -81,13 +81,6 @@
   color: var(--text-2);
   margin-top: 15px;
 }
-.film-save-message {
-  color: var(--gold-hi);
-  font-size: var(--text-xs);
-  min-height: 19px;
-  line-height: 1.6;
-  margin-top: 11px;
-}
 .film-footer {
   display: flex;
   align-items: center;

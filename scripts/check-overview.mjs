@@ -82,12 +82,12 @@ assert.deepEqual(
   overviewRows(withSeasons, options).map((i) => i.id),
   ["andor", "td-1"],
 );
-// Sorting by finish date uses the rating date when there is no finish date.
+// Sorting by finish date puts titles with only a rating date last.
 const rated = { ...film, id: "rated", title: "Rated", completedAt: "", ratedAt: "2026-11-01" };
 assert.deepEqual(
   overviewRows([film, rated, book], { ...options, sort: "completedAt", ascending: false }).map(
     (i) => i.id,
   ),
-  ["rated", "film", "book"],
+  ["film", "book", "rated"],
 );
-console.log("PASS: shows fold their seasons, and finish dates fall back to rating dates.");
+console.log("PASS: shows fold their seasons, and undated finishes sort last.");

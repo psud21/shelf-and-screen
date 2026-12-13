@@ -6,7 +6,8 @@ import {
   CalendarDays,
   Clapperboard,
   Download,
-  Pencil,
+  Search,
+  Settings2,
   Plus,
   Tv,
   Upload,
@@ -30,7 +31,11 @@ import BookReveal, { type BookOrigin } from "./book-reveal";
 import MediaNavigation from "./media-navigation";
 import MediaThumbnail from "./media-thumbnail";
 import MovieDetail from "./movie-detail";
-import { ConnectButton, StorageLabel } from "./hub-context";
+import Modal from "./modal";
+import { PersonalPicks } from "./diary";
+import { suggestions } from "../lib/insights";
+import { episodeSummary, toggleEpisode } from "../lib/episodes.mjs";
+import { ConnectButton, StorageLabel, useHub } from "./hub-context";
 import "./home.css";
 import { HomePlaceholder } from "./placeholders";
 
@@ -73,6 +78,22 @@ function greeting(hour = new Date().getHours()) {
 }
 
 export default function Home(props: Props) {
+  const { log, locked: hubLocked } = useHub();
+  const [tools, setTools] = useState(false),
+    [all, setAll] = useState(false),
+    [saving, setSaving] = useState(false),
+    [issue, setIssue] = useState("");
+  async function watch(item: Media, number: number) {
+    setSaving(true);
+    setIssue("");
+    try {
+      await props.onSave(toggleEpisode(item, number));
+    } catch (e) {
+      setIssue((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
   const [open, setOpen] = useState<{ id: string; origin: BookOrigin } | null>(null);
   const today = localToday();
   const groups = useMemo(() => groupTV(props.items), [props.items]);
@@ -82,14 +103,18 @@ export default function Home(props: Props) {
     [groups],
   );
   const current = useMemo(() => inProgress(props.items), [props.items]);
-  const next = useMemo(() => upNext(props.items), [props.items]);
+  const [offset, setOffset] = useState(0);
+  const ranked = useMemo(() => suggestions(props.items), [props.items]);
+  const picks = ranked.slice(0, 3).map((_, index) => ranked[(offset + index) % ranked.length]);
+  const upcoming = useMemo(() => upNext(props.items, 15), [props.items]);
+  const next = upcoming.filter((item) => !picks.some((p) => p.item.id === item.id)).slice(0, 12);
   const recent = useMemo(() => recentlyFinished(props.items), [props.items]);
   const best = useMemo(() => favourites(props.items), [props.items]);
   const releases = useMemo(() => upcomingReleases(props.items, today), [props.items, today]);
   const stats = useMemo(() => yearStats(props.items, today.slice(0, 4)), [props.items, today]);
   const queueCount = props.items.filter((item) => item.status === "planned").length;
   const openItem = props.items.find((item) => item.id === open?.id);
-  const locked = props.loading || !!props.error;
+  const locked = hubLocked || props.loading || !!props.error;
 
   function show(item: Media, event: MouseEvent<HTMLElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -128,7 +153,7 @@ export default function Home(props: Props) {
                   current.length ? `${current.length} in progress` : "",
                   queueCount ? `${queueCount} in your queue` : "",
                   stats
-                    ? `${stats.books + stats.films + stats.shows} finished in ${stats.year}`
+                    ? `${stats.books + stats.films + stats.shows + stats.seasons} finished in ${stats.year}`
                     : "",
                 ]
                   .filter(Boolean)
@@ -137,24 +162,67 @@ export default function Home(props: Props) {
             )}
           </div>
           <div className="home-actions">
-            <button className="ov-secondary" disabled={locked} onClick={props.onImport}>
-              <Upload size={15} />
-              Import
-            </button>
-            <button className="ov-secondary" disabled={locked} onClick={props.onExport}>
-              <Download size={15} />
-              Export
-            </button>
-            <button className="ov-secondary" disabled={locked} onClick={props.onSync}>
-              <RefreshCw size={15} />
-              Sync
-            </button>
-            <button className="bs-add" disabled={locked} onClick={() => props.onEdit()}>
-              <Plus size={16} />
-              Add title
+            <button className="ov-secondary" onClick={() => setTools(true)}>
+              <Settings2 size={16} />
+              Library tools
             </button>
           </div>
         </header>
+        <button type="button" className="log-launch" disabled={locked} onClick={() => log()}>
+          <Search size={20} />
+          <span>Find a book, movie or show</span>
+          <kbd>/</kbd>
+        </button>
+        {tools && (
+          <Modal title="Library tools" onClose={() => setTools(false)}>
+            <div className="editor-body">
+              <button
+                className="secondary"
+                disabled={locked}
+                onClick={() => {
+                  setTools(false);
+                  props.onSync();
+                }}
+              >
+                <RefreshCw size={16} />
+                Sync with Goodreads or Criticker
+              </button>
+              <button
+                className="secondary"
+                disabled={locked}
+                onClick={() => {
+                  setTools(false);
+                  props.onImport();
+                }}
+              >
+                <Upload size={16} />
+                Import a list
+              </button>
+              <button
+                className="secondary"
+                disabled={locked}
+                onClick={() => {
+                  setTools(false);
+                  props.onExport();
+                }}
+              >
+                <Download size={16} />
+                Export or back up
+              </button>
+              <button
+                className="secondary"
+                disabled={locked}
+                onClick={() => {
+                  setTools(false);
+                  props.onEdit();
+                }}
+              >
+                <Plus size={16} />
+                Add a title manually
+              </button>
+            </div>
+          </Modal>
+        )}
 
         {props.demo && !props.loading && (
           <div className="ov-sample">
@@ -193,11 +261,23 @@ export default function Home(props: Props) {
         ) : (
           <>
             <section className="home-section" aria-labelledby="home-now">
-              <SectionHead id="home-now" title="Continue" />
+              <SectionHead
+                id="home-now"
+                title="Continue"
+                action={
+                  current.length > 3 ? (
+                    <button className="home-link" onClick={() => setAll(!all)}>
+                      {all ? "Show fewer" : "Show all " + current.length}
+                    </button>
+                  ) : undefined
+                }
+              />
+              {issue && <p role="alert">{issue}</p>}
               {current.length ? (
                 <div className="home-now">
-                  {current.slice(0, 3).map(({ item, fraction, detail }) => {
+                  {current.slice(0, all ? current.length : 3).map(({ item, fraction, detail }) => {
                     const Icon = icons[item.kind];
+                    const episode = item.kind === "tv" ? episodeSummary(item)?.next : null;
                     return (
                       <article key={item.id} className="home-now-card">
                         <button
@@ -235,14 +315,40 @@ export default function Home(props: Props) {
                             {detail || (fraction === null ? "No progress noted yet" : "")}
                             {fraction !== null && ` · ${Math.round(fraction * 100)}%`}
                           </p>
-                          <button
-                            className="home-link"
-                            disabled={locked}
-                            onClick={() => props.onEdit(item)}
-                          >
-                            <Pencil size={13} />
-                            Update progress
-                          </button>
+                          <div className="continue-actions">
+                            {episode ? (
+                              <button
+                                className="primary"
+                                disabled={locked || saving}
+                                onClick={() => watch(item, episode)}
+                              >
+                                Watched E{episode}
+                              </button>
+                            ) : item.kind === "book" ? (
+                              <button
+                                className="primary"
+                                disabled={locked}
+                                onClick={() => log(item, "progress")}
+                              >
+                                Update page
+                              </button>
+                            ) : (
+                              <button
+                                className="home-link"
+                                disabled={locked}
+                                onClick={() => props.onEdit(item)}
+                              >
+                                Edit progress
+                              </button>
+                            )}
+                            <button
+                              className={item.kind === "book" || episode ? "home-link" : "primary"}
+                              disabled={locked || saving}
+                              onClick={() => log(item, "finish")}
+                            >
+                              {item.kind === "book" || episode ? "Finish" : "Watched & rate"}
+                            </button>
+                          </div>
                         </div>
                       </article>
                     );
@@ -251,7 +357,7 @@ export default function Home(props: Props) {
               ) : (
                 <div className="home-quiet">
                   <p>Nothing in progress right now.</p>
-                  {next.length > 0 && (
+                  {queueCount > 0 && (
                     <button className="home-link" onClick={() => props.onNavigate("queue")}>
                       Choose something from your queue <ArrowRight size={13} />
                     </button>
@@ -260,6 +366,10 @@ export default function Home(props: Props) {
               )}
             </section>
 
+            <PersonalPicks
+              picks={picks}
+              onRotate={ranked.length > 3 ? () => setOffset((n) => n + 3) : undefined}
+            />
             {stats && (
               <section className="home-section" aria-labelledby="home-year">
                 <SectionHead
@@ -271,7 +381,8 @@ export default function Home(props: Props) {
                 <dl className="home-stats">
                   <Stat label={stats.books === 1 ? "Book" : "Books"} value={stats.books} />
                   <Stat label={stats.films === 1 ? "Film" : "Films"} value={stats.films} />
-                  <Stat label="Series & seasons" value={stats.shows} />
+                  <Stat label="Series" value={stats.shows} />
+                  {stats.seasons > 0 && <Stat label="Seasons" value={stats.seasons} />}
                   {stats.pages > 0 && (
                     <Stat label="Pages read" value={stats.pages.toLocaleString()} />
                   )}
@@ -282,13 +393,21 @@ export default function Home(props: Props) {
                     <Stat label="Average rating" value={stats.average} suffix="/100" />
                   )}
                 </dl>
+                <div className="year-caption">
+                  <span>
+                    {stats.ratingsOnly > 0 && stats.ratingsOnly + " rated without a finish date"}
+                  </span>
+                  <button className="home-link" onClick={() => props.onNavigate("diary")}>
+                    Open diary <ArrowRight size={14} />
+                  </button>
+                </div>
               </section>
             )}
 
             {next.length > 0 && (
               <Shelf
                 id="home-next"
-                title="Up next"
+                title="More in your queue"
                 action={
                   <button className="home-link" onClick={() => props.onNavigate("queue")}>
                     Your queue <ArrowRight size={13} />
@@ -377,13 +496,11 @@ export default function Home(props: Props) {
           item={openItem}
           poster={<MediaThumbnail item={openItem} group={groupOf.get(openItem.id)} />}
           artwork={artwork(openItem)}
-          demo={props.demo}
           onClose={() => setOpen(null)}
           onEdit={() => {
             setOpen(null);
             props.onEdit(openItem);
           }}
-          onSave={props.onSave}
         />
       )}
     </div>

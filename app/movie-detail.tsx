@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Check, ChevronLeft, ChevronRight, LoaderCircle, Pencil } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight, Star } from "lucide-react";
 import { runtimeLabel, statusNames, type Media } from "../lib/media";
-import { localToday } from "../lib/calendar-date.mjs";
+import { useHub } from "./hub-context";
 import StoryDialog from "./story-dialog";
 import StoryText from "./story-text";
 import "./movie-detail.css";
@@ -12,10 +12,8 @@ type Props = {
   item: Media;
   poster: ReactNode;
   artwork: string;
-  demo: boolean;
   onClose: () => void;
   onEdit: () => void;
-  onSave: (item: Media) => Promise<Media>;
   onPrevious?: () => void;
   onNext?: () => void;
 };
@@ -27,31 +25,10 @@ export default function MovieDetail(props: Props) {
   const saved = /^https:\/\//i.test(item.backdropUrl || "") ? item.backdropUrl! : "";
   // If the backdrop cannot load, fall back to the blurred poster.
   const backdrop = saved && saved !== failedBackdrop ? saved : "";
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [message, setMessage] = useState("");
+  const { log, locked: blocked } = useHub();
   const isTV = item.kind === "tv",
-    locked = busy || !!props.externalBusy;
-  useEffect(() => {
-    setError("");
-    setMessage("");
-  }, [item.id]);
-  async function markWatched() {
-    setBusy(true);
-    setError("");
-    try {
-      await props.onSave({
-        ...item,
-        status: "finished",
-        completedAt: item.completedAt || localToday(),
-      });
-      setMessage(props.demo ? "Updated in this sample" : "Saved to your library");
-    } catch (cause) {
-      setError((cause as Error).message || "Unable to save. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
+    locked = !!props.externalBusy;
+  const finished = item.status === "finished";
   return (
     <StoryDialog
       label={`${item.title} · ${isTV ? "TV show" : "movie"} details`}
@@ -104,14 +81,27 @@ export default function MovieDetail(props: Props) {
             </div>
             {item.platform && <p className="story-meta film-platform">{item.platform}</p>}
             <div className="film-actions">
-              <button className="story-action is-primary" disabled={locked} onClick={props.onEdit}>
-                <Pencil size={14} />
-                Update rating & notes
+              <button
+                className="story-action is-primary"
+                disabled={locked || blocked}
+                onClick={() => {
+                  props.onClose();
+                  log(item, finished ? "rate" : "finish");
+                }}
+              >
+                <Star size={14} />
+                {finished ? "Rate & review" : "Watched & rate"}
               </button>
-              {item.status !== "finished" && (
-                <button className="story-action" disabled={locked} onClick={markWatched}>
-                  {busy ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />}Mark
-                  watched
+              {finished && (
+                <button
+                  className="story-action"
+                  disabled={locked || blocked}
+                  onClick={() => {
+                    props.onClose();
+                    log(item, "repeat");
+                  }}
+                >
+                  Log rewatch
                 </button>
               )}
             </div>
@@ -121,14 +111,6 @@ export default function MovieDetail(props: Props) {
       <div className="film-body">
         <StoryText item={item} disabled={locked} onAddNote={props.onEdit} />
         {item.progress && <p className="film-progress">Last watched · {item.progress}</p>}
-        {error && (
-          <div className="story-error" role="alert">
-            {error}
-          </div>
-        )}
-        <p className="film-save-message" role="status" aria-live="polite">
-          {message}
-        </p>
         {typeof props.extras === "function" ? props.extras(locked) : props.extras}
         <footer className="film-footer">
           <button className="film-all-details" disabled={locked} onClick={props.onEdit}>

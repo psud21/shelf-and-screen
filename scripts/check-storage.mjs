@@ -1,3 +1,4 @@
+import { saveEdit, EditConflict, undoEdit } from "../lib/activity.ts";
 import assert from "node:assert/strict";
 import { blankMedia } from "../lib/media.ts";
 import { saveItem } from "../lib/library.ts";
@@ -244,6 +245,37 @@ const stored = (github) => JSON.parse(github.text).map((item) => item.title);
   await assert.rejects(store.load(), /problem with “Broken”/);
   await assert.rejects(store.update(add(title("X")), "Save X"), /problem with “Broken”/);
   assert.equal(damaged.version, 1);
+}
+
+// Race two real store instances against the same in-memory GitHub file.
+{
+  const github = fakeGitHub();
+  github.put(JSON.stringify([title("First")]));
+  const phone = createGitHubStore(settings, { fetch: github.fetch });
+  const laptop = createGitHubStore(settings, { fetch: github.fetch });
+  const [initial] = await phone.load();
+  await laptop.load();
+  const change = (before, patch, approved) => (list) =>
+    saveEdit(list, before, { ...before, ...patch }, new Date(), undefined, approved);
+  await laptop.update(change(initial, { notes: "Keep this" }), "Note");
+  const [saved] = await phone.update(change(initial, { score: 0 }), "Rate");
+  assert.equal(saved.notes, "Keep this");
+  assert.equal(saved.score, 0);
+  await assert.rejects(laptop.update(change(initial, { score: 81 }), "Rate"), EditConflict);
+  const [approved] = await laptop.update(
+    change(initial, { score: 81 }, saved),
+    "Choose this rating",
+  );
+  assert.equal(approved.score, 81);
+  await assert.rejects(
+    phone.update((list) => undoEdit(list, saved, initial), "Undo"),
+    /changed/,
+  );
+  assert.equal((await phone.load())[0].score, 81);
+  await assert.rejects(
+    phone.update(change(initial, { score: 90 }, saved), "Stale approval"),
+    EditConflict,
+  );
 }
 
 console.log(

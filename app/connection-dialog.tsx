@@ -7,6 +7,7 @@ import {
   readTmdbKey,
   writeTmdbKey,
   type Connection,
+  type LibraryStore,
   type GitHubSettings,
 } from "../lib/storage";
 import Modal from "./modal";
@@ -16,7 +17,7 @@ type Props = {
   current: Connection | null;
   onClose: () => void;
   /** Called once the chosen place has been opened successfully. */
-  onConnected: (connection: Connection, items: Media[]) => void;
+  onConnected: (connection: Connection, items: Media[], store: LibraryStore) => void;
   onDisconnect: () => void;
 };
 
@@ -49,9 +50,10 @@ export default function ConnectionDialog({ current, onClose, onConnected, onDisc
     setBusy(true);
     try {
       // Opening the library is the test: it proves the details and the token work.
-      const items = await createStore(connection, window.localStorage).load();
+      const store = createStore(connection, window.localStorage);
+      const items = await store.load();
       writeTmdbKey(window.localStorage, tmdbKey);
-      onConnected(connection, items);
+      onConnected(connection, items, store);
     } catch (cause) {
       setError((cause as Error).message || "The library could not be opened.");
     } finally {

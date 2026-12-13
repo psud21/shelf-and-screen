@@ -79,13 +79,13 @@
     right: 0;
     bottom: 0;
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
     background: color-mix(in srgb, var(--bg) 88%, transparent);
     backdrop-filter: blur(14px) saturate(140%);
     border-top: 1px solid var(--line);
   }
-  .bs-header .bs-tabbar a {
+  .bs-header .bs-tabbar :is(a, button) {
     display: grid;
     justify-items: center;
     gap: 3px;
@@ -99,10 +99,10 @@
   .bs-header .bs-tabbar a::after {
     display: none;
   }
-  .bs-header .bs-tabbar a[aria-current="page"] {
+  .bs-header .bs-tabbar :is(a, button)[aria-current="page"] {
     color: var(--gold-hi);
   }
-  .bs-header .bs-tabbar a:active {
+  .bs-header .bs-tabbar :is(a, button):active {
     background: var(--tint-2);
   }
   /* Keep the last content clear of the bar. */
