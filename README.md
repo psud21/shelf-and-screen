@@ -168,6 +168,10 @@ Transfers use files and require your review.
 1. **Bring in ratings.** Open an export from the service. Review the differences
    and choose which score to keep. If both sides changed, the app suggests the
    more recent rating when both dates are known. You can add missing titles.
+   For Goodreads, shelves and finish dates are compared the same way and decided
+   separately from ratings. "On hold" and "Stopped" count as matching the shelf they
+   are sent to, and a finish date missing there never erases yours. Rows that can't
+   be read are listed and skipped.
 2. **Send your changes.** Review new or changed ratings, plus Goodreads shelf and
    finish-date changes. Your original score stays on the 0–100 scale. Download
    the file, import it on the service and then mark the transfer complete.

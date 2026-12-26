@@ -10,6 +10,7 @@ import {
   readServiceExport,
   scoreFrom,
   serviceValue,
+  shelfKey,
 } from "../lib/sync.ts";
 
 const today = "2026-11-27";
@@ -172,6 +173,124 @@ const sent = markSent(library, new Set(library.map((item) => item.id)), "critick
 assert.deepEqual(outgoing(sent, "criticker"), { send: [], byHand: [] });
 assert.equal(sent.find((item) => item.title === "Unrated").sync.criticker.value, null);
 
+/* ---------- shelves and finish dates on Goodreads ---------- */
+{
+  const { goodreadsExport } = await import("../lib/service-exports.ts");
+  const head = "Book Id,Title,Author,ISBN13,My Rating,Number of Pages,Date Read,Exclusive Shelf\n";
+  const file = (rating, read, shelf) =>
+    readServiceExport(
+      `${head}1,Dune,Frank Herbert,9780441172719,${rating},600,${read},${shelf}`,
+      "goodreads",
+    ).incoming;
+  const dune = (status, shelf, extra = {}, completedAt = "") =>
+    make({
+      kind: "book",
+      title: "Dune",
+      creator: "Frank Herbert",
+      isbn: "9780441172719",
+      metadata: { "Book Id": "1" },
+      status,
+      sync: shelf ? { goodreads: { value: null, at: today, shelf, completedAt } } : undefined,
+      ...extra,
+    });
+  const run = (item, incoming, choice) => {
+    const shelfPlan = planImport([item], incoming, "goodreads");
+    const choices = choice ? { [shelfKey(item.id)]: choice } : {};
+    const [result] = applyImport([item], shelfPlan, choices, "goodreads", today).items;
+    return {
+      shelves: shelfPlan.shelves,
+      result,
+      left: outgoing([result], "goodreads").send.length,
+    };
+  };
+
+  // Marked read on Goodreads without a rating: shown, taken, and never sent back.
+  let r = run(dune("planned", "planned"), file(0, "2026/12/20", "read"));
+  assert.equal(r.shelves[0].suggested, "theirs");
+  assert.equal(r.shelves[0].conflict, false);
+  assert.deepEqual([r.result.status, r.result.completedAt, r.left], ["finished", "2026-12-20", 0]);
+  // Keeping yours instead is honest: it goes out with the next file.
+  r = run(dune("planned", "planned"), file(0, "2026/12/20", "read"), "mine");
+  assert.deepEqual([r.result.status, r.left], ["planned", 1]);
+
+  // Read and rated there: the finish date comes too.
+  r = run(dune("planned", "planned"), file(5, "2026/12/20", "read"));
+  assert.deepEqual(
+    [r.result.score, r.result.status, r.result.completedAt, r.left],
+    [100, "finished", "2026-12-20", 0],
+  );
+  // A missing date here is filled in, a missing date there never erases yours.
+  r = run(dune("finished", "finished"), file(0, "2026/12/20", "read"));
+  assert.deepEqual([r.result.completedAt, r.left], ["2026-12-20", 0]);
+  const dated = dune("finished", "finished", { completedAt: "2026-12-01" });
+  r = run(dated, file(0, "", "read"));
+  assert.deepEqual([r.shelves.length, r.result.completedAt, r.left], [0, "2026-12-01", 1]);
+  // Once sent, it isn't sent again just because Goodreads leaves the date out.
+  const [sentOnce] = markSent([r.result], new Set([dated.id]), "goodreads", today);
+  assert.equal(run(sentOnce, file(0, "", "read")).left, 0);
+
+  // Changed only here: yours is kept and goes out.
+  r = run(dune("progress", "planned"), file(0, "", "to-read"));
+  assert.deepEqual([r.shelves[0].suggested, r.result.status, r.left], ["mine", "progress", 1]);
+  // No earlier record, or both moved: flagged, suggesting whichever is further along.
+  r = run(dune("planned", null), file(0, "", "read"));
+  assert.deepEqual([r.shelves[0].conflict, r.shelves[0].suggested], [true, "theirs"]);
+  r = run(dune("finished", "planned"), file(0, "", "currently-reading"));
+  assert.deepEqual([r.shelves[0].conflict, r.shelves[0].suggested], [true, "mine"]);
+
+  // "On hold" and "Stopped" settle after one round trip and stay as they are here.
+  for (const status of ["paused", "dropped"]) {
+    let item = dune(status, "progress");
+    assert.equal(outgoing([item], "goodreads").send.length, 1);
+    const { csv } = goodreadsExport([item]).files[0];
+    [item] = markSent([item], new Set([item.id]), "goodreads", today);
+    r = run(item, readServiceExport(csv, "goodreads").incoming);
+    assert.deepEqual([r.shelves.length, r.result.status, r.left], [0, status, 0]);
+  }
+
+  // A shelf edited while the file was being reviewed is never overwritten.
+  const reviewed = dune("planned", "planned");
+  const stale = planImport([reviewed], file(0, "", "read"), "goodreads");
+  assert.throws(
+    () => applyImport([{ ...reviewed, status: "progress" }], stale, {}, "goodreads", today),
+    /changed while you were reviewing/,
+  );
+  // Without a shelf column, a rating is the only sign a book was read, and the
+  // shelf recorded at the last sync is left alone.
+  const plain = readServiceExport(
+    "Book Id,Title,Author,My Rating\n1,Dune,Frank Herbert,4",
+    "goodreads",
+  );
+  r = run(dune("progress", "progress"), plain.incoming);
+  assert.deepEqual([r.shelves.length, r.result.status, r.result.score], [0, "finished", 80]);
+  assert.equal(r.result.sync.goodreads.shelf, "progress");
+
+  // An unknown page count or one unusable row doesn't stop the others.
+  const mixed = readServiceExport(
+    `${head}1,Dune,Frank Herbert,,4,0,,read\n2,Bad,Someone,,9,100,,read\n3,Emma,Jane Austen,,5,400,,read`,
+    "goodreads",
+  );
+  assert.deepEqual([mixed.incoming.length, mixed.errors.length], [2, 1]);
+}
+
+// A Criticker rating still finishes a film, with its watched date when given.
+{
+  const film = {
+    ...fromCriticker,
+    score: null,
+    status: "planned",
+    sourceRating: "",
+    source: "Manual",
+  };
+  const text =
+    "Rating, Film Name, Year, Date Rated, Date Watched, URL, IMDB ID\n91,Parasite,2019,20 Nov 2026,18 Nov 2026,,tt6751668";
+  const watched = readServiceExport(text, "criticker").incoming;
+  const seenPlan = planImport([film], watched, "criticker");
+  const [done] = applyImport([film], seenPlan, { [film.id]: "theirs" }, "criticker", today).items;
+  assert.deepEqual([done.score, done.status, done.completedAt], [91, "finished", "2026-11-18"]);
+}
+
+console.log("PASS: Goodreads shelves and finish dates are reviewed, settle, and are never undone.");
 console.log(
   "PASS: service values and bases, real export formats, matching by ID, ISBN or title, three-way decisions with dates, applying choices, and what goes out next.",
 );

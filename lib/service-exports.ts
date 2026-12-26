@@ -1,3 +1,4 @@
+import { localToday } from "./calendar-date.mjs";
 import type { Media } from "./media";
 
 // Goodreads headers match its native library CSV. Criticker's custom importer
@@ -67,6 +68,15 @@ function date(value: string) {
     ? result
     : "";
 }
+/** The day a title was added, on your calendar. Imported days are stored as noon UTC. */
+function addedOn(value: string) {
+  const added = new Date(value);
+  return /T12:00:00(?:\.000)?Z$/.test(value) ||
+    !value.includes("T") ||
+    Number.isNaN(added.getTime())
+    ? date(value)
+    : localToday(added);
+}
 export function goodreadsStars(score: number | null) {
   return score === null ? 0 : Math.max(1, Math.min(5, Math.round(score / 5) / 4));
 }
@@ -102,7 +112,7 @@ export function goodreadsExport(items: Media[], includeNotes = false) {
       ids.isbn13,
       goodreadsStars(item.score),
       item.status === "finished" ? date(item.completedAt).replaceAll("-", "/") : "",
-      date(item.addedAt).replaceAll("-", "/"),
+      addedOn(item.addedAt).replaceAll("-", "/"),
       [shelf, tags].filter(Boolean).join(", "),
       shelf,
     ];

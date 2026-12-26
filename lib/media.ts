@@ -422,7 +422,8 @@ export function importRows(
       priority: /^(true|yes|1|high)$/i.test(get("priority")),
       ...seriesFields,
       kind,
-      pageCount: get("pageCount") ? Number(get("pageCount")) : undefined,
+      // A page count of 0 means unknown; it is no reason to refuse the title.
+      pageCount: Number(get("pageCount")) || undefined,
       creator: get("creator"),
       year: get("year"),
       score,

@@ -50,6 +50,25 @@ function shelfState(item: Media) {
   return { shelf: item.status, completedAt: item.status === "finished" ? item.completedAt : "" };
 }
 
+export type Shelf = { status: Media["status"]; completedAt: string };
+
+const shelfOf = (item: Media): Shelf => ({
+  status: item.status,
+  completedAt: item.status === "finished" ? item.completedAt : "",
+});
+
+/**
+ * Whether Goodreads' shelf is where this status is filed there. It has no shelf
+ * for "On hold" or "Stopped", which are sent as currently-reading and to-read.
+ */
+function sameShelf(here: string, there: string) {
+  const sentAs = here === "paused" ? "progress" : here === "dropped" ? "planned" : here;
+  return here === there || sentAs === there;
+}
+
+/** How far along a status is, to suggest a side when nothing else decides. */
+const reached = (status: string) => (status === "finished" ? 2 : status === "planned" ? 0 : 1);
+
 // Older libraries only stored a rating. Remember the old shelf on its first
 // local edit, without treating every existing book as an outstanding change.
 export function rememberShelf(previous: Media, next: Media) {
@@ -79,7 +98,13 @@ export function withSyncPoint(
 
 /* ---------- 1. bringing in a service's export ---------- */
 
-export type Incoming = { item: Media; value: number | null; ratedAt: string };
+export type Incoming = {
+  item: Media;
+  value: number | null;
+  ratedAt: string;
+  /** The file says which shelf the book is on. */
+  hasShelf?: boolean;
+};
 
 /** Read a Goodreads library export or a Criticker ratings export. */
 export function readServiceExport(
@@ -93,6 +118,9 @@ export function readServiceExport(
     ratingScale: service === "goodreads" ? 5 : 100,
   });
   const scale = service === "goodreads" ? 5 : 100;
+  const hasShelf =
+    service === "goodreads" &&
+    rows[0].some((header) => header.trim().toLowerCase() === "exclusive shelf");
   return {
     incoming: items
       .filter((item) => (service === "goodreads" ? item.kind === "book" : item.kind !== "book"))
@@ -100,6 +128,7 @@ export function readServiceExport(
         item,
         value: ratingIn(item.sourceRating, scale) ?? null,
         ratedAt: item.ratedAt || "",
+        hasShelf,
       })),
     errors,
   };
@@ -142,10 +171,23 @@ export type Difference = {
   reason: string;
   theirRatedAt: string;
 };
+/** A book on a different shelf, or with a different finish date, on Goodreads. */
+export type ShelfDifference = {
+  item: Media;
+  here: Shelf;
+  there: Shelf;
+  suggested: Choice;
+  conflict: boolean;
+  reason: string;
+};
+/** Shelf decisions are kept apart from rating decisions for the same title. */
+export const shelfKey = (id: string) => `${id}:shelf`;
+
 export type ImportPlan = {
-  // The service snapshot can differ from the local shelf even when ratings agree.
-  snapshots: Map<string, Media>;
+  /** What the service holds for every matched title. */
+  snapshots: Map<string, Incoming>;
   differences: Difference[];
+  shelves: ShelfDifference[];
   /** Titles on the service that aren't in your library yet. */
   additions: Media[];
   /** Titles that already agree. */
@@ -154,10 +196,52 @@ export type ImportPlan = {
   onlyHere: Media[];
 };
 
+function compareShelf(item: Media, incoming: Media): ShelfDifference | null {
+  const here = shelfOf(item);
+  const there = shelfOf(incoming);
+  const same = sameShelf(here.status, there.status);
+  // A blank date there is missing, not a correction, so it never erases yours.
+  if (same && (!there.completedAt || here.completedAt === there.completedAt)) return null;
+  const difference = { item, here, there };
+  if (same && !here.completedAt)
+    return {
+      ...difference,
+      suggested: "theirs",
+      conflict: false,
+      reason: "Finish date recorded on Goodreads",
+    };
+  const point = item.sync?.goodreads;
+  if (point?.shelf !== undefined) {
+    const base = point.shelf;
+    const baseDate = point.completedAt ?? "";
+    if (here.status === base && here.completedAt === baseDate)
+      return {
+        ...difference,
+        suggested: "theirs",
+        conflict: false,
+        reason: "Changed on Goodreads",
+      };
+    if (sameShelf(base, there.status) && (!there.completedAt || there.completedAt === baseDate))
+      return {
+        ...difference,
+        suggested: "mine",
+        conflict: false,
+        reason: "Changed here; goes out with your next file",
+      };
+  }
+  return {
+    ...difference,
+    suggested: reached(there.status) > reached(here.status) ? "theirs" : "mine",
+    conflict: true,
+    reason: "Different on both sides; choose which to keep",
+  };
+}
+
 export function planImport(items: Media[], incoming: Incoming[], service: Service): ImportPlan {
   const plan: ImportPlan = {
     snapshots: new Map(),
     differences: [],
+    shelves: [],
     additions: [],
     matching: [],
     onlyHere: [],
@@ -173,7 +257,9 @@ export function planImport(items: Media[], incoming: Incoming[], service: Servic
     }
     if (seen.has(item.id)) continue;
     seen.add(item.id);
-    plan.snapshots.set(item.id, entry.item);
+    plan.snapshots.set(item.id, entry);
+    const shelf = entry.hasShelf ? compareShelf(item, entry.item) : null;
+    if (shelf) plan.shelves.push(shelf);
     const here = serviceValue(item, service);
     const there = entry.value;
     const base = baseValue(item, service);
@@ -220,9 +306,12 @@ export function planImport(items: Media[], incoming: Incoming[], service: Servic
   return plan;
 }
 
+const changedDuringReview = () =>
+  new Error("This title changed while you were reviewing. Reopen the file to compare again.");
+
 /**
- * Apply your decisions. Titles taking the service's rating get it; every matched
- * title records what the service now holds, so the next sync knows the base.
+ * Apply your decisions. Every matched title records what the service now holds,
+ * so the next sync knows which side changed.
  */
 export function applyImport(
   items: Media[],
@@ -233,46 +322,64 @@ export function applyImport(
 ): { items: Media[]; updated: number } {
   // Decisions are applied to the latest version of each title, so anything that
   // changed since the file was read is kept.
-  const differences = new Map(
-    plan.differences.map((difference) => [difference.item.id, difference]),
-  );
-  const matching = new Set(plan.matching.map((item) => item.id));
-  const onlyHere = new Set(plan.onlyHere.map((item) => item.id));
+  const ratings = new Map(plan.differences.map((difference) => [difference.item.id, difference]));
+  const shelves = new Map(plan.shelves.map((difference) => [difference.item.id, difference]));
   let updated = 0;
   const next = items.map((item) => {
-    const difference = differences.get(item.id);
-    if (difference) {
-      const choice = choices[item.id] ?? difference.suggested;
-      let changed = item;
-      if (choice === "theirs" && difference.there !== null) {
-        if (item.score !== difference.item.score)
-          throw new Error(
-            "A rating changed while you were reviewing. Reopen the file to compare again.",
-          );
+    const snapshot = plan.snapshots.get(item.id);
+    if (!snapshot) return item;
+    let changed = item;
+    const rating = ratings.get(item.id);
+    if (rating && rating.there !== null && (choices[item.id] ?? rating.suggested) === "theirs") {
+      if (item.score !== rating.item.score) throw changedDuringReview();
+      changed = {
+        ...changed,
+        score: scoreFrom(rating.there, service),
+        ratedAt: rating.theirRatedAt || today,
+      };
+      // Criticker only holds ratings, so a rating there means it has been watched.
+      // Goodreads says which shelf a book is on, and that is decided separately.
+      if (!snapshot.hasShelf && (item.status === "planned" || item.status === "progress"))
         changed = {
-          ...item,
-          score: scoreFrom(difference.there, service),
-          ratedAt: difference.theirRatedAt || today,
-          status:
-            item.status === "planned" || item.status === "progress" ? "finished" : item.status,
+          ...changed,
+          status: "finished",
+          completedAt: item.completedAt || snapshot.item.completedAt,
         };
-        updated++;
-      }
-      return withSyncPoint(changed, service, difference.there, today, plan.snapshots.get(item.id));
     }
-    if (matching.has(item.id))
-      return withSyncPoint(
-        item,
-        service,
-        serviceValue(plan.snapshots.get(item.id)!, service),
-        today,
-        plan.snapshots.get(item.id),
-      );
-    if (onlyHere.has(item.id))
-      return withSyncPoint(item, service, null, today, plan.snapshots.get(item.id));
-    return item;
+    const shelf = shelves.get(item.id);
+    if (shelf && (choices[shelfKey(item.id)] ?? shelf.suggested) === "theirs") {
+      const now = shelfOf(item);
+      if (now.status !== shelf.here.status || now.completedAt !== shelf.here.completedAt)
+        throw changedDuringReview();
+      changed = {
+        ...changed,
+        // Keep "On hold" or "Stopped" when only the finish date differed.
+        status: sameShelf(item.status, shelf.there.status) ? item.status : shelf.there.status,
+        completedAt: shelf.there.completedAt,
+      };
+    }
+    if (changed !== item) updated++;
+    return recordSnapshot(changed, snapshot, service, today);
   });
   return { items: next, updated };
+}
+
+function recordSnapshot(item: Media, snapshot: Incoming, service: Service, today: string): Media {
+  if (service === "goodreads" && !snapshot.hasShelf) {
+    const sync = { ...item.sync?.goodreads, value: snapshot.value, at: today };
+    return { ...item, sync: { ...item.sync, goodreads: sync } };
+  }
+  const there = shelfOf(snapshot.item);
+  const here = shelfOf(item);
+  const same = sameShelf(here.status, there.status);
+  // Goodreads doesn't always export a date it was sent. Once yours has gone out,
+  // a blank there is not a reason to send it again.
+  const alreadySent = same && !there.completedAt && item.sync?.goodreads?.completedAt;
+  return withSyncPoint(item, service, snapshot.value, today, {
+    ...snapshot.item,
+    status: same ? here.status : there.status,
+    completedAt: alreadySent || there.completedAt,
+  });
 }
 
 /* ---------- 2. sending your changes ---------- */

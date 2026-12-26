@@ -11,6 +11,8 @@ import {
   planImport,
   readServiceExport,
   scoreFrom,
+  shelfKey,
+  type Shelf,
   serviceNames,
   serviceValue,
   type Choice,
@@ -53,6 +55,10 @@ function pageFor(item: Media, service: Service): string {
   return `https://www.goodreads.com/search?q=${encodeURIComponent([item.title, item.creator].filter(Boolean).join(" "))}`;
 }
 
+function shownShelf({ status, completedAt }: Shelf) {
+  return [statusNames[status], completedAt].filter(Boolean).join(" · ");
+}
+
 /** How a value reads in the service's own terms. */
 function shown(value: number | null | undefined, service: Service) {
   if (value === null || value === undefined) return "Unrated";
@@ -66,6 +72,7 @@ export default function SyncDialog({ items, demo, onClose, onUpdate, onNotice }:
   const [plan, setPlan] = useState<ImportPlan | null>(null);
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [addNew, setAddNew] = useState(true);
+  const [skipped, setSkipped] = useState<string[]>([]);
   const [downloaded, setDownloaded] = useState(false);
   const name = serviceNames[service];
   const out = useMemo(() => outgoing(items, service), [items, service]);
@@ -105,11 +112,12 @@ export default function SyncDialog({ items, demo, onClose, onUpdate, onNotice }:
     setChoices({});
     try {
       const { incoming, errors } = readServiceExport(await file.text(), service);
-      if (errors.length) throw new Error(errors.slice(0, 3).join(" · "));
       if (!incoming.length)
         throw new Error(
-          `No ${name} titles were found in that file. Check it is the ${name} export.`,
+          errors.slice(0, 3).join(" · ") ||
+            `No ${name} titles were found in that file. Check it is the ${name} export.`,
         );
+      setSkipped(errors);
       setPlan(planImport(items, incoming, service));
     } catch (cause) {
       setError((cause as Error).message);
@@ -146,7 +154,7 @@ export default function SyncDialog({ items, demo, onClose, onUpdate, onNotice }:
       }, `Sync from ${name}`);
       onNotice(
         [
-          updated && `${updated} ${updated === 1 ? "rating" : "ratings"} updated`,
+          updated && `${updated} ${updated === 1 ? "title" : "titles"} updated`,
           added && `${added} new ${added === 1 ? "title" : "titles"} added`,
         ]
           .filter(Boolean)
@@ -184,21 +192,48 @@ export default function SyncDialog({ items, demo, onClose, onUpdate, onNotice }:
       setDownloaded(false);
     });
 
-  const conflicts = plan?.differences.filter((difference) => difference.conflict).length ?? 0;
-  const takeTheirs = plan
-    ? plan.differences.filter(
-        (difference) => (choices[difference.item.id] ?? difference.suggested) === "theirs",
-      ).length
-    : 0;
+  // Ratings and shelves are decided separately, even for the same title.
+  const rows = plan
+    ? [
+        ...plan.differences.map((difference) => ({
+          key: difference.item.id,
+          label: "Rating",
+          item: difference.item,
+          reason: difference.reason,
+          conflict: difference.conflict,
+          suggested: difference.suggested,
+          mine: String(difference.item.score ?? "Unrated"),
+          theirs: shown(difference.there, service),
+          note:
+            service === "goodreads" && difference.there !== null
+              ? ` = ${scoreFrom(difference.there, service)}`
+              : "",
+        })),
+        ...plan.shelves.map((difference) => ({
+          key: shelfKey(difference.item.id),
+          label: "Shelf",
+          item: difference.item,
+          reason: difference.reason,
+          conflict: difference.conflict,
+          suggested: difference.suggested,
+          mine: shownShelf(difference.here),
+          theirs: shownShelf(difference.there),
+          note: "",
+        })),
+      ]
+    : [];
+  const conflicts = rows.filter((row) => row.conflict).length;
+  const takeTheirs = rows.filter((row) => (choices[row.key] ?? row.suggested) === "theirs").length;
+  const matching = plan ? plan.snapshots.size - new Set(rows.map((row) => row.item.id)).size : 0;
 
   return (
     <Modal title="Sync your library" wide onClose={() => !busy && onClose()}>
       <div className="editor-body sync-body">
         <p className="body-copy">
-          Goodreads and Criticker don't let other apps change your ratings, so syncing works with
-          their files: bring in their export, choose what to keep, then send back a file of your
-          changes. Each title remembers what the service had last time, so only real changes come
-          up.
+          Goodreads and Criticker don't let other apps change your library there, so syncing works
+          with their files: bring in their export, choose what to keep, then send back a file of
+          your changes. Each title remembers what the service had last time, so only real changes
+          come up.
         </p>
         {demo && <p className="import-warning">You're syncing the sample library.</p>}
         <div className="source-tabs" aria-label="Service">
@@ -238,30 +273,37 @@ export default function SyncDialog({ items, demo, onClose, onUpdate, onNotice }:
           {plan && (
             <div className="sync-plan">
               <p className="sync-summary">
-                {plan.differences.length}{" "}
-                {plan.differences.length === 1 ? "difference" : "differences"}
-                {conflicts > 0 && ` (${conflicts} changed on both sides)`} · {plan.matching.length}{" "}
-                already match · {plan.additions.length} new on {name}
+                {rows.length} {rows.length === 1 ? "difference" : "differences"}
+                {conflicts > 0 && ` (${conflicts} need your choice)`} · {matching} already match ·{" "}
+                {plan.additions.length} new on {name}
               </p>
-              {plan.differences.length > 0 && (
+              {skipped.length > 0 && (
+                <details className="sync-skipped">
+                  <summary>
+                    {skipped.length} {skipped.length === 1 ? "row was" : "rows were"} skipped
+                  </summary>
+                  {skipped.slice(0, 20).map((message) => (
+                    <p key={message}>{message}</p>
+                  ))}
+                </details>
+              )}
+              {rows.length > 0 && (
                 <ul className="sync-list">
-                  {plan.differences.map((difference) => {
-                    const choice = choices[difference.item.id] ?? difference.suggested;
-                    const set = (next: Choice) =>
-                      setChoices({ ...choices, [difference.item.id]: next });
+                  {rows.map((row) => {
+                    const choice = choices[row.key] ?? row.suggested;
+                    const set = (next: Choice) => setChoices({ ...choices, [row.key]: next });
                     return (
-                      <li
-                        key={difference.item.id}
-                        className={difference.conflict ? "is-conflict" : ""}
-                      >
+                      <li key={row.key} className={row.conflict ? "is-conflict" : ""}>
                         <div className="sync-title">
-                          <strong>{difference.item.title}</strong>
-                          <span>{difference.reason}</span>
+                          <strong>{row.item.title}</strong>
+                          <span>
+                            {row.label} · {row.reason}
+                          </span>
                         </div>
                         <div
                           className="sync-choice"
                           role="radiogroup"
-                          aria-label={`Rating for ${difference.item.title}`}
+                          aria-label={`${row.label} for ${row.item.title}`}
                         >
                           <button
                             type="button"
@@ -270,7 +312,7 @@ export default function SyncDialog({ items, demo, onClose, onUpdate, onNotice }:
                             onClick={() => set("mine")}
                           >
                             <small>Here</small>
-                            {difference.item.score ?? "Unrated"}
+                            {row.mine}
                           </button>
                           <button
                             type="button"
@@ -279,10 +321,8 @@ export default function SyncDialog({ items, demo, onClose, onUpdate, onNotice }:
                             onClick={() => set("theirs")}
                           >
                             <small>{name}</small>
-                            {shown(difference.there, service)}
-                            {service === "goodreads" && difference.there !== null && (
-                              <em> = {scoreFrom(difference.there, service)}</em>
-                            )}
+                            {row.theirs}
+                            {row.note && <em>{row.note}</em>}
                           </button>
                         </div>
                       </li>

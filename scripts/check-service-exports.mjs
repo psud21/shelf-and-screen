@@ -17,7 +17,7 @@ const book = {
   status: "finished",
   score: 89,
   completedAt: "2026-10-23",
-  addedAt: "2023-10-12T01:00:00Z",
+  addedAt: "2023-10-12T12:00:00.000Z",
   notes: 'Private\n"review"',
   source: "Goodreads",
   sourceId: "42",
@@ -228,3 +228,25 @@ if (process.argv[2] && process.argv[3]) {
     `PASS: native user-file contracts (${exportedBooks.length}/${originalBooks.length} books have an ISBN; ${exportedScreen.count} movie/TV ratings). Goodreads quarter stars and Criticker scores match the originals.`,
   );
 }
+
+// "Date Added": an imported day never shifts, and a title added in the evening
+// goes out with that evening's date, not the next day's in UTC.
+{
+  const added = (addedAt) => parseCSV(goodreadsExport([{ ...book, addedAt }]).files[0].csv)[1][7];
+  const zone = process.env.TZ;
+  try {
+    for (const [tz, evening] of [
+      ["America/New_York", "2026/12/25"],
+      ["UTC", "2026/12/26"],
+      ["Pacific/Auckland", "2026/12/26"],
+    ]) {
+      process.env.TZ = tz;
+      assert.equal(added("2023-10-12T12:00:00.000Z"), "2023/10/12", tz);
+      assert.equal(added("2026-12-26T01:15:30.120Z"), evening, tz);
+    }
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+}
+console.log("PASS: added dates follow your calendar.");

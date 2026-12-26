@@ -171,3 +171,19 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.sync-skipped {
+  margin: 10px 0;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+.sync-skipped summary {
+  cursor: pointer;
+  color: var(--text-2);
+}
+.sync-plan {
+  display: grid;
+  gap: 12px;
+}
+.sync-plan .sync-skipped {
+  margin: 0;
+}
